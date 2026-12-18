@@ -66,7 +66,9 @@ if (-not (Get-Process netpulse-dashboard -ErrorAction SilentlyContinue)) { throw
 $dashMem = Memory "netpulse-dashboard"
 Save-Screen "dashboard.png" $screen.Bounds
 Get-Process netpulse-dashboard | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-Start-Sleep -Seconds 3
+# The embedded browser can take a few seconds to shut down.
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Process netpulse-dashboard -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 if (Get-Process netpulse-dashboard -ErrorAction SilentlyContinue) { throw "the dashboard did not close (memory not freed)" }
 
 $report = @(
