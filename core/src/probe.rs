@@ -267,7 +267,10 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         drop(l);
-        assert!(tcp_probe(Ipv4Addr::LOCALHOST, port, Duration::from_secs(1)).is_some());
+        // Windows re-sends the SYN after a refusal and reports it only after
+        // about 2 s, so give it longer than the 1 s used elsewhere.
+        let timeout = if cfg!(windows) { Duration::from_secs(5) } else { Duration::from_secs(1) };
+        assert!(tcp_probe(Ipv4Addr::LOCALHOST, port, timeout).is_some());
     }
 
     #[test]

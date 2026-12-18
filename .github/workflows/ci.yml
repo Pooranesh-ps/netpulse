@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - name: Unit tests
+        working-directory: core
+        run: cargo test
+      - name: Build release exe
+        working-directory: core
+        run: cargo build --release
+
+      - name: Exe needs no Visual C++ Redistributable
+        shell: powershell
+        run: |
+          $bytes = [IO.File]::ReadAllBytes("core\target\release\netpulse-core.exe")
+          $text = [Text.Encoding]::ASCII.GetString($bytes)
+          if ($text -match "(?i)vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt-") { throw "exe still depends on the dynamic C runtime" }
+          "OK: C runtime is statically linked"
+
+      - name: Smoke test the exe
+        shell: powershell
+        run: |
+          $exe = "core\target\release\netpulse-core.exe"
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "--version failed" }
+          & $exe once
+          "once exited with $LASTEXITCODE (1 only means the runner looked offline)"
+          $global:LASTEXITCODE = 0
+
+      - name: Install, run in background, uninstall (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\scripts\install.ps1 -ExePath core\target\release\netpulse-core.exe
+          $exe = Join-Path $env:LOCALAPPDATA "Programs\NetPulse\netpulse-core.exe"
+          $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").NetPulse
+          if ($run -notlike "*conhost.exe`" --headless*netpulse-core.exe`" run --quiet") { throw "bad Run entry: $run" }
+          if (-not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NetPulse")) { throw "no Apps entry" }
+          Start-Sleep -Seconds 20
+          if (-not (Get-Process netpulse-core -ErrorAction SilentlyContinue)) { throw "netpulse-core is not running" }
+          & $exe stop
+          Start-Sleep -Seconds 3
+          if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "netpulse-core ignored stop" }
+          & $exe status
+          Get-Content (Join-Path $env:LOCALAPPDATA "NetPulse\netpulse-core.log")
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "NetPulse\netpulse.db"))) { throw "no history saved on stop" }
+          # Running the installer again must upgrade in place.
+          .\scripts\install.ps1 -ExePath core\target\release\netpulse-core.exe
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA "Programs\NetPulse\uninstall.ps1")
+          Start-Sleep -Seconds 2
+          if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "still running after uninstall" }
+          if ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").NetPulse) { throw "Run entry left behind" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\NetPulse")) { throw "install folder left behind" }
+          "Install / uninstall OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netpulse-core-windows-x64
+          path: core/target/release/netpulse-core.exe

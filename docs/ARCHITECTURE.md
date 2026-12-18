@@ -185,6 +185,10 @@ target is missed.
   a hidden message-only window to receive `WM_QUERYENDSESSION` and
   `WM_ENDSESSION`, so logoff and shutdown flush the database cleanly. "Safe
   restart" means: stop event, wait for the mutex to be released, then start.
+* Interim, until this lands: `scripts/install.ps1` already adds the Run entry
+  and launches the console exe through `conhost.exe --headless`, so no window
+  appears. Until the message-only window exists, a shutdown may lose checks
+  that were not yet flushed (at most `flush_interval_secs`).
 
 ### M5: History and diagnostics
 Hourly and daily rollup tables for long-range graphs. A "what happened"
@@ -192,4 +196,6 @@ explanation for each outage. Uptime per day.
 
 ### M6: Packaging
 Per-user installer (no admin) or zip, code signing if available, and a GitHub
-release with checksums.
+release with checksums. Done early, except code signing: `scripts/install.ps1`
+(per user, no admin, Settings > Apps entry, uninstaller) and
+`.github/workflows/release.yml` (zip, exe and `SHA256SUMS.txt` on each `v*` tag).
