@@ -19,8 +19,23 @@ NetPulse is free and open source under the [MIT license](LICENSE).
 
 ## Install (Windows 10 or 11, 64-bit)
 
-No administrator rights are needed. NetPulse installs for your Windows user
-only.
+**Recommended: Microsoft Store.** Install
+[NetPulse Lite from the Microsoft Store](https://apps.microsoft.com/detail/9NR2P08ZGHR7),
+or run this in PowerShell or Terminal:
+
+```powershell
+winget install --id 9NR2P08ZGHR7 --source msstore
+```
+
+The Store version is signed by Microsoft, so it installs even on Windows 11
+PCs with **Smart App Control** turned on. Open **NetPulse Lite** from the
+Start menu once to start it; after that it starts by itself when you sign in.
+The `netpulse-core` command below works in any Terminal. Uninstall it like any
+Store app.
+
+**Without the Store.** No administrator rights are needed: these install for
+your Windows user only. They do **not** work on PCs with Smart App Control
+turned on (see below).
 
 **Option 1: one command.** Open PowerShell (press Start, type `PowerShell`,
 press Enter) and paste:
@@ -46,15 +61,16 @@ Running the installer again upgrades NetPulse and keeps your history.
 The exe in the download is not code-signed, so Windows SmartScreen or your
 antivirus may warn about it the first time, and on Windows 11 PCs with
 **Smart App Control** turned on Windows blocks it ("could not verify its
-publisher"). A Microsoft Store version, which Microsoft signs and Smart App
-Control allows, is on its way (see [packaging/msix](packaging/msix/README.md)).
+publisher"): use the Microsoft Store version instead (how it is built:
+[packaging/msix](packaging/msix/README.md)).
 Every release lists SHA-256 checksums in `SHA256SUMS.txt`, and the
 one-command installer checks them for you.
 
 ## Use
 
 NetPulse works on its own once installed. To see what it has recorded, open
-PowerShell and run:
+PowerShell and run (with the Store version, just type `netpulse-core status`
+or `netpulse-core once`):
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" status   # outages and quality, last 24 hours
