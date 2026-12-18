@@ -82,6 +82,10 @@ jobs:
           if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\NetPulse")) { throw "install folder left behind" }
           "Install / uninstall OK"
 
+      - name: Release packaging works
+        shell: powershell
+        run: .\scripts\package-release.ps1 -Tag v0.0.0-ci
+
       - name: Corner widget and dashboard run (screenshots and memory)
         shell: powershell
         run: .\scripts\preview-windows.ps1 -BinDir core\target\release
