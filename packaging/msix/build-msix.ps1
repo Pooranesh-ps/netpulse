@@ -10,7 +10,8 @@
   for free. For a local test install, sign it yourself (see packaging/msix/README.md).
 
   IdentityName, Publisher and PublisherDisplayName must be copied exactly from
-  Partner Center > your app > Product identity, or the Store rejects the upload.
+  Partner Center > your app > Product identity, and DisplayName must be one of
+  the app's reserved names, or the Store rejects the upload.
 
 .EXAMPLE
   .\packaging\msix\build-msix.ps1 -BinDir core\target\release `
@@ -21,6 +22,8 @@ param(
     [Parameter(Mandatory)] [string]$IdentityName,
     [Parameter(Mandatory)] [string]$Publisher,
     [Parameter(Mandatory)] [string]$PublisherDisplayName,
+    # Must be one of the app names reserved in Partner Center (App name reservations).
+    [string]$DisplayName = "NetPulse",
     [string]$Version = "",
     [string]$OutFile = ""
 )
@@ -58,6 +61,7 @@ try {
     $manifest = $manifest.Replace("{{IDENTITY_NAME}}", (Escape-Xml $IdentityName)).
                           Replace("{{PUBLISHER}}", (Escape-Xml $Publisher)).
                           Replace("{{PUBLISHER_DISPLAY_NAME}}", (Escape-Xml $PublisherDisplayName)).
+                          Replace("{{DISPLAY_NAME}}", (Escape-Xml $DisplayName)).
                           Replace("{{VERSION}}", $Version)
     if ($manifest -match '\{\{') { throw "Unfilled value left in the manifest" }
     [xml]$manifest | Out-Null   # must be well-formed

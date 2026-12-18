@@ -29,9 +29,11 @@ needs the Windows SDK (`makeappx.exe`). The `Microsoft Store package` GitHub
 Actions workflow runs it on every release tag and offers the result as the
 `NetPulse-store-upload` artifact.
 
-The identity values must be copied exactly from Partner Center (*Product
-management > Product identity*) into these repository variables:
-`MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER`, `MSIX_PUBLISHER_DISPLAY_NAME`.
+The identity values in that workflow are copied from Partner Center (*Product
+management > Product identity*) and must match it exactly. The app name shown
+to users must be one of the names reserved under *App name reservations*.
+Repository variables (`MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER`,
+`MSIX_PUBLISHER_DISPLAY_NAME`, `MSIX_DISPLAY_NAME`) override them.
 
 ## Testing locally
 

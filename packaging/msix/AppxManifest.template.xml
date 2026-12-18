@@ -21,7 +21,7 @@
   <Identity Name="{{IDENTITY_NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>NetPulse</DisplayName>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Lightweight background monitor that records internet outages and connection quality.</Description>
@@ -37,7 +37,7 @@
 
   <Applications>
     <Application Id="NetPulse" Executable="netpulse-agent.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="NetPulse" Description="Internet connection monitor"
+      <uap:VisualElements DisplayName="{{DISPLAY_NAME}}" Description="Internet connection monitor"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>
 
