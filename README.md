@@ -7,8 +7,14 @@ and when.
 
 * **NetPulse Core** (`core/`, Rust): the background monitor. A single small
   exe that uses very little CPU and memory.
-* **NetPulse Dashboard** (Python + PySide6): planned. Shows the history in
-  plain English, and runs only when you open it.
+* **Corner widget**: a tiny always-on-top pill in the bottom-left corner of
+  the screen showing the connection status, current ping and today's uptime
+  (`● 24 ms · 99.9% today`). Plain Win32 drawing, a few MB of memory, no
+  taskbar button, and it hides itself while a full-screen game or video is
+  in front. Drag it anywhere; right-click to hide it.
+* **Dashboard**: opens when you click the widget or start NetPulse from the
+  Start menu. History chart, outage list and "check now". It runs only while
+  it is open.
 
 NetPulse is free and open source under the [MIT license](LICENSE).
 
@@ -29,16 +35,21 @@ press Enter) and paste:
 irm https://raw.githubusercontent.com/Pooranesh-ps/netpulse/main/scripts/install.ps1 | iex
 ```
 
+This is the recommended way: it also works on PCs with Smart App Control
+turned on, which blocks downloaded `.cmd` files.
+
 **Option 2: download.** Go to the
 [latest release](https://github.com/Pooranesh-ps/netpulse/releases/latest),
 download `NetPulse-<version>-windows-x64.zip`, unzip it, and double-click
-`install.cmd`.
+`install.cmd` (or right-click `install.ps1` > *Run with PowerShell*).
 
 Either way, the installer:
 
-* copies `netpulse-core.exe` to `%LOCALAPPDATA%\Programs\NetPulse`,
-* starts it now, with no window, and makes it start the same way every time
-  you sign in,
+* copies `netpulse-core.exe`, `netpulse-widget.exe` and
+  `netpulse-dashboard.exe` to `%LOCALAPPDATA%\Programs\NetPulse`,
+* starts monitoring (no window) and the corner widget now, and every time you
+  sign in,
+* adds **NetPulse** to the Start menu (opens the dashboard),
 * adds **NetPulse** to *Settings > Apps* so you can uninstall it from there.
 
 Running the installer again upgrades NetPulse and keeps your history.
@@ -53,8 +64,12 @@ one-command installer checks them for you.
 
 ## Use
 
-NetPulse works on its own once installed. To see what it has recorded, open
-PowerShell and run:
+NetPulse works on its own once installed. Glance at the widget in the
+bottom-left corner, or click it (or open NetPulse from the Start menu) for
+the full history. Hid the widget? Open the dashboard and click
+*Show corner widget* at the bottom.
+
+From PowerShell:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" status   # outages and quality, last 24 hours

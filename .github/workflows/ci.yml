@@ -59,6 +59,10 @@ jobs:
           $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").NetPulse
           if ($run -notlike "*conhost.exe`" --headless*netpulse-core.exe`" run --quiet") { throw "bad Run entry: $run" }
           if (-not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NetPulse")) { throw "no Apps entry" }
+          if ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run")."NetPulse Widget" -notlike "*netpulse-widget.exe*") { throw "no widget Run entry" }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "NetPulse.lnk"))) { throw "no Start menu shortcut" }
+          Start-Sleep -Seconds 2
+          if (-not (Get-Process netpulse-widget -ErrorAction SilentlyContinue)) { throw "the widget is not running" }
           Start-Sleep -Seconds 20
           if (-not (Get-Process netpulse-core -ErrorAction SilentlyContinue)) { throw "netpulse-core is not running" }
           & $exe stop
@@ -73,6 +77,8 @@ jobs:
           Start-Sleep -Seconds 2
           if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "still running after uninstall" }
           if ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").NetPulse) { throw "Run entry left behind" }
+          if ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run")."NetPulse Widget") { throw "widget Run entry left behind" }
+          if (Get-Process netpulse-widget -ErrorAction SilentlyContinue) { throw "widget still running after uninstall" }
           if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\NetPulse")) { throw "install folder left behind" }
           "Install / uninstall OK"
 

@@ -20,7 +20,7 @@ NetPulse is two programs that share nothing but a database file and a local pipe
                                          │ \\.\pipe\NetPulse-<user SID>
                                          │ + read-only SQLite for graphs
                          ┌───────────────▼──────────────────────────┐
- user opens it ────────▶ │ NetPulse Dashboard (Python + PySide6, M3) │
+ user opens it ────────▶ │ NetPulse Dashboard (Rust + WebView2)      │
                          │ status, graphs, settings, explanations    │
                          │ closing it never stops the Core           │
                          └──────────────────────────────────────────┘

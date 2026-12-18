@@ -35,8 +35,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tag = "${{ github.ref_name }}"
           New-Item -ItemType Directory dist, stage | Out-Null
-          Copy-Item core\target\release\netpulse-core.exe dist\
-          Copy-Item core\target\release\netpulse-core.exe, scripts\install.ps1, scripts\install.cmd, netpulse.conf.example, LICENSE, README.md stage\
+          $exes = "netpulse-core.exe", "netpulse-widget.exe", "netpulse-dashboard.exe" | ForEach-Object { "core\target\release\$_" }
+          Copy-Item $exes dist\
+          Copy-Item $exes, scripts\install.ps1, scripts\install.cmd, netpulse.conf.example, LICENSE, README.md stage\
           Compress-Archive -Path stage\* -DestinationPath "dist\NetPulse-$tag-windows-x64.zip"
           $lines = Get-ChildItem dist | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $_.Name
