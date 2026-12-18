@@ -1,18 +1,9 @@
 //! NetPulse Core — lightweight background internet connection monitor.
 
-mod config;
-mod dns;
-mod engine;
-mod logger;
-mod monitor;
-mod platform;
-mod probe;
-mod scheduler;
-mod storage;
-mod util;
-
-use config::Config;
-use monitor::{degraded, Mode, Monitor, Verdict};
+use netpulse_core::config::{self, Config};
+use netpulse_core::{dns, engine, logger, platform, report, storage, util};
+use netpulse_core::{error, info, warn};
+use netpulse_core::monitor::{degraded, Mode, Monitor, Verdict};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -51,7 +42,7 @@ fn main() -> ExitCode {
                 println!("netpulse-core {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
-            "run" | "once" | "status" | "stop" => cmd = a,
+            "run" | "once" | "status" | "stop" | "report" => cmd = a,
             other => return fail(&format!("unknown argument '{other}'\n\n{USAGE}")),
         }
     }
@@ -75,6 +66,24 @@ fn main() -> ExitCode {
             once(&cfg)
         }
         "status" => status(&data_dir),
+        // Undocumented: the dashboard's data as JSON, for troubleshooting.
+        "report" => {
+            let running = platform::is_running(&data_dir);
+            let now = util::now_unix();
+            let path = data_dir.join("netpulse.db");
+            let doc = if path.exists() {
+                match rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .and_then(|c| report::build(&c, now, running, env!("CARGO_PKG_VERSION")))
+                {
+                    Ok(d) => d,
+                    Err(e) => return fail(&format!("cannot read history: {e}")),
+                }
+            } else {
+                report::empty(now, running, env!("CARGO_PKG_VERSION"))
+            };
+            println!("{doc}");
+            ExitCode::SUCCESS
+        }
         "stop" => match platform::request_stop_of_running_instance(&data_dir) {
             Ok(true) => {
                 println!("Stop requested.");

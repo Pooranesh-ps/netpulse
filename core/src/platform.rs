@@ -4,8 +4,10 @@
 //! Windows: the main thread blocks in `WaitForMultipleObjects` on two
 //! events. The OS sets the "network changed" event from its IP Helper
 //! notifications (`NotifyIpInterfaceChange`, `NotifyRouteChange2`), and the
-//! "stop" event is set by Ctrl+C / logoff / `netpulse-core stop`. No thread
-//! of ours is ever spinning: between checks the process uses no CPU.
+//! "stop" event is set by Ctrl+C / logoff / `netpulse-core stop`. The
+//! "flush" event is set by the dashboard so recent checks are saved before it
+//! reads the history. No thread of ours is ever spinning: between checks the
+//! process uses no CPU.
 
 
 
@@ -16,10 +18,13 @@ pub enum Wake {
     Timeout,
     #[cfg_attr(not(windows), allow(dead_code))] // no change notifications on the dev platform
     NetworkChange,
+    /// Someone (the dashboard) wants buffered checks written to disk now.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Flush,
     Stop,
 }
 
-pub use sys::{request_stop_of_running_instance, Instance, Waiter};
+pub use sys::{is_running, request_flush, request_stop_of_running_instance, Instance, Waiter};
 
 #[cfg(windows)]
 mod sys {
@@ -38,7 +43,7 @@ mod sys {
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC};
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
     use windows_sys::Win32::System::Threading::{
-        CreateEventW, CreateMutexW, OpenEventW, SetEvent, WaitForMultipleObjects,
+        CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, SetEvent, WaitForMultipleObjects,
         WaitForSingleObject, EVENT_MODIFY_STATE,
     };
 
@@ -46,6 +51,8 @@ mod sys {
     // (from our own token) means other users cannot open these objects.
     const STOP_EVENT: &str = "Local\\NetPulseCore.Stop";
     const INSTANCE_MUTEX: &str = "Local\\NetPulseCore.Instance";
+    const FLUSH_EVENT: &str = "Local\\NetPulseCore.Flush";
+    const SYNCHRONIZE: u32 = 0x0010_0000;
 
     static STOP: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
     static DONE: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
@@ -83,6 +90,7 @@ mod sys {
     pub struct Waiter {
         stop: HANDLE,
         net: HANDLE,
+        flush: HANDLE,
         done: HANDLE,
         notify: Vec<HANDLE>,
     }
@@ -114,7 +122,9 @@ mod sys {
             let stop = unsafe { CreateEventW(std::ptr::null(), 1, 0, name.as_ptr()) };
             let net = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
             let done = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
-            if stop.is_null() || net.is_null() || done.is_null() {
+            let flush_name = wide(FLUSH_EVENT);
+            let flush = unsafe { CreateEventW(std::ptr::null(), 0, 0, flush_name.as_ptr()) };
+            if stop.is_null() || net.is_null() || done.is_null() || flush.is_null() {
                 return Err(io::Error::last_os_error());
             }
             STOP.store(stop, Ordering::SeqCst);
@@ -132,16 +142,17 @@ mod sys {
             if unsafe { NotifyRouteChange2(AF_INET, Some(on_route), net as _, false, &mut h) } == 0 {
                 notify.push(h);
             }
-            Ok(Waiter { stop, net, done, notify })
+            Ok(Waiter { stop, net, flush, done, notify })
         }
 
         pub fn wait(&self, timeout: Duration) -> Wake {
-            let handles = [self.stop, self.net];
+            let handles = [self.stop, self.net, self.flush];
             let ms = timeout.as_millis().min(u32::MAX as u128 - 1) as u32;
-            let r = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, ms) };
+            let r = unsafe { WaitForMultipleObjects(3, handles.as_ptr(), 0, ms) };
             match r {
                 x if x == WAIT_OBJECT_0 => Wake::Stop,
                 x if x == WAIT_OBJECT_0 + 1 => Wake::NetworkChange,
+                x if x == WAIT_OBJECT_0 + 2 => Wake::Flush,
                 WAIT_TIMEOUT => Wake::Timeout,
                 _ => {
                     // Should not happen; avoid a hot loop if it ever does.
@@ -167,6 +178,7 @@ mod sys {
             unsafe {
                 CloseHandle(self.net);
                 CloseHandle(self.stop);
+                CloseHandle(self.flush);
                 CloseHandle(self.done);
             }
         }
@@ -184,6 +196,36 @@ mod sys {
             CloseHandle(h);
         }
         Ok(true)
+    }
+
+    fn signal(name: &str) -> bool {
+        let name = wide(name);
+        let h = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
+        if h.is_null() {
+            return false;
+        }
+        unsafe {
+            SetEvent(h);
+            CloseHandle(h);
+        }
+        true
+    }
+
+    /// Ask the running NetPulse Core to write buffered checks now.
+    /// `false` if it is not running.
+    pub fn request_flush(_data_dir: &Path) -> bool {
+        signal(FLUSH_EVENT)
+    }
+
+    /// Whether NetPulse Core is running for this user.
+    pub fn is_running(_data_dir: &Path) -> bool {
+        let name = wide(INSTANCE_MUTEX);
+        let h = unsafe { OpenMutexW(SYNCHRONIZE, 0, name.as_ptr()) };
+        if h.is_null() {
+            return false;
+        }
+        unsafe { CloseHandle(h) };
+        true
     }
 }
 
@@ -261,6 +303,22 @@ mod sys {
         };
         let Ok(pid) = s.trim().parse::<i32>() else { return Ok(false) };
         Ok(unsafe { libc::kill(pid, libc::SIGTERM) } == 0)
+    }
+
+    /// Not supported on the development platform: the engine writes on its
+    /// own schedule. Returns whether it is running.
+    pub fn request_flush(data_dir: &Path) -> bool {
+        is_running(data_dir)
+    }
+
+    pub fn is_running(data_dir: &Path) -> bool {
+        let Ok(f) = File::open(data_dir.join("netpulse-core.pid")) else { return false };
+        // The engine holds an exclusive lock for as long as it runs.
+        let free = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } == 0;
+        if free {
+            unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_UN) };
+        }
+        !free
     }
 }
 

@@ -4,9 +4,10 @@
   placeholder values. The Store signs the package, so it needs no certificate.
 
   One app (the Store does not accept hidden entries without a waiver):
-    Start menu      netpulse-agent.exe: starts monitoring and says what NetPulse does.
+    Start menu      netpulse-agent.exe: starts monitoring and the corner widget,
+                    and opens the dashboard (netpulse-dashboard.exe).
     Startup task    netpulse-startup.exe (a copy of the agent): starts monitoring
-                    silently at every sign-in. A startup task cannot pass
+                    and the corner widget (netpulse-widget.exe) at every sign-in. A startup task cannot pass
                     arguments, so the agent tells the two apart by its file name.
     Command alias   netpulse-core.exe: makes "netpulse-core" work in Terminal.
 -->
