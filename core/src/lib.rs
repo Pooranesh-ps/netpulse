@@ -5,6 +5,7 @@ pub mod apps;
 pub mod config;
 pub mod dns;
 pub mod engine;
+pub mod live;
 pub mod logger;
 pub mod monitor;
 pub mod platform;

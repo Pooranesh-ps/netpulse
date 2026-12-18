@@ -22,6 +22,8 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
     let mut monitor = Monitor::new();
     let mut sched = Scheduler::new();
     let mut rec = Recorder::new(db_path);
+    // The latest result for the corner widget (memory only; see live.rs).
+    let live = crate::live::Shared::open(true);
     rec.note(now_unix(), "engine_start", env!("CARGO_PKG_VERSION").to_string());
     rec.flush();
     info!(
@@ -57,6 +59,9 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
             info!("state {} -> {} ({}); next check in {}s", before, sched.state.name(), describe(&sample), d.next_in.as_secs());
         }
         last_verdict = Some(sample.verdict);
+        if let Some(l) = &live {
+            l.publish(&crate::live::Live::from_sample(&sample));
+        }
         rec.sample(sample);
         for e in d.events {
             handle_event(&mut rec, ts, e);

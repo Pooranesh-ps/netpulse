@@ -220,6 +220,35 @@ pub fn build(conn: &Connection, now: i64, running: bool, version: &str) -> rusql
 }
 
 /// One live check, for the dashboard's "Check now" button.
+/// Share of monitored time from `since` to `now` during which the connection
+/// was online, in percent; `None` before the first check in that span. Uses
+/// the same time weighting as [`build`]. The widget calls this with local
+/// midnight for "today".
+pub fn uptime_since(conn: &Connection, since: i64, now: i64) -> rusqlite::Result<Option<f64>> {
+    let mut st = conn.prepare_cached("SELECT ts, verdict = 'offline' FROM samples WHERE ts >= ?1 ORDER BY ts")?;
+    let rows = st.query_map([since], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)))?;
+    let (mut monitored, mut offline) = (0i64, 0i64);
+    let mut prev: Option<(i64, bool)> = None;
+    let mut add = |ts: i64, off: bool, next: i64| {
+        let w = (next - ts).clamp(0, MAX_GAP);
+        monitored += w;
+        if off {
+            offline += w;
+        }
+    };
+    for r in rows {
+        let (ts, off) = r?;
+        if let Some((pts, poff)) = prev {
+            add(pts, poff, ts);
+        }
+        prev = Some((ts, off));
+    }
+    if let Some((pts, poff)) = prev {
+        add(pts, poff, now.min(pts + 30));
+    }
+    Ok((monitored > 0).then(|| 100.0 * (monitored - offline) as f64 / monitored as f64))
+}
+
 pub fn sample_json(smp: &Sample) -> String {
     let sig = &smp.signals;
     let (cause, flags) = match smp.verdict {
@@ -354,6 +383,23 @@ mod tests {
 
         let e: serde_json::Value = serde_json::from_str(&empty(now, false, "1")).unwrap();
         assert!(e["latest"].is_null());
+    }
+
+    #[test]
+    fn uptime_since_weights_time() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE samples (ts INTEGER, verdict TEXT)").unwrap();
+        // 10 healthy minutes (a check every 30 s), then 2 offline minutes (every 3 s).
+        for i in 0..20 {
+            c.execute("INSERT INTO samples VALUES (?1, 'healthy')", [1000 + i * 30]).unwrap();
+        }
+        for i in 0..40 {
+            c.execute("INSERT INTO samples VALUES (?1, 'offline')", [1600 + i * 3]).unwrap();
+        }
+        let now = 1600 + 40 * 3;
+        let up = uptime_since(&c, 0, now).unwrap().unwrap();
+        assert!((up - 600.0 / 720.0 * 100.0).abs() < 0.01, "{up}");
+        assert_eq!(uptime_since(&c, now + 1, now + 10).unwrap(), None);
     }
 
     #[test]

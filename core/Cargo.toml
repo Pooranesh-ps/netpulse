@@ -16,6 +16,12 @@ path = "src/main.rs"
 name = "netpulse-agent"
 path = "src/bin/netpulse-agent.rs"
 
+# The small always-on status widget in the corner of the screen (Windows only;
+# plain Win32 drawing, no browser engine).
+[[bin]]
+name = "netpulse-widget"
+path = "src/bin/netpulse-widget.rs"
+
 # The full history window (Windows only; uses the system WebView2 runtime).
 [[bin]]
 name = "netpulse-dashboard"
@@ -27,14 +33,20 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_Time",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

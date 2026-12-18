@@ -40,6 +40,13 @@ pub fn fmt_local(ts: i64) -> String {
     }
 }
 
+/// Unix time of the most recent local midnight at or before `ts`
+/// (UTC midnight if the time zone is unknown).
+pub fn local_midnight(ts: i64) -> i64 {
+    let off = utc_offset_secs(ts).unwrap_or(0);
+    ts - (ts + off).rem_euclid(86_400)
+}
+
 /// Local time minus UTC at `ts`, in seconds (daylight saving included).
 #[cfg(windows)]
 fn utc_offset_secs(ts: i64) -> Option<i64> {
@@ -106,6 +113,13 @@ mod tests {
         if std::env::var("TZ").as_deref() == Ok("Asia/Kolkata") {
             assert_eq!(fmt_local(0), "1970-01-01 05:30:00 +05:30");
         }
+    }
+    #[test]
+    fn midnight_is_within_a_day() {
+        let t = 1_766_000_000;
+        let m = local_midnight(t);
+        assert!(m <= t && t - m < 86_400);
+        assert_eq!(local_midnight(m), m);
     }
     #[test]
     fn formats_duration() {
