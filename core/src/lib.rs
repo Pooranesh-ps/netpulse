@@ -1,6 +1,7 @@
 //! NetPulse Core library: the monitoring engine and history store, shared by
 //! the `netpulse-core` command and the `netpulse-dashboard` window.
 
+pub mod apps;
 pub mod config;
 pub mod dns;
 pub mod engine;
