@@ -66,13 +66,13 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
         mode = d.next_mode;
         last = Some((ts, d.next_in));
 
-        match sleep_until_next(waiter, d.next_in) {
+        match sleep_until_next(waiter, &mut rec, d.next_in) {
             Wake::Stop => break,
             Wake::NetworkChange => {
                 info!("network change detected; checking now");
                 monitor.network_changed();
             }
-            Wake::Timeout => {}
+            Wake::Timeout | Wake::Flush => {}
         }
     }
 
@@ -86,14 +86,24 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
     waiter.finished();
 }
 
-fn sleep_until_next(waiter: &Waiter, wait: Duration) -> Wake {
-    match waiter.wait(wait) {
+fn sleep_until_next(waiter: &Waiter, rec: &mut Recorder, wait: Duration) -> Wake {
+    // A flush request writes buffered checks and goes back to sleep, so the
+    // check schedule is unchanged.
+    let deadline = Instant::now() + wait;
+    let first = loop {
+        match waiter.wait(deadline.saturating_duration_since(Instant::now())) {
+            Wake::Flush => rec.flush(),
+            other => break other,
+        }
+    };
+    match first {
         Wake::NetworkChange => {
             // Debounce: wait for SETTLE seconds of quiet (bounded).
             let start = Instant::now();
             loop {
                 match waiter.wait(SETTLE) {
                     Wake::Stop => return Wake::Stop,
+                    Wake::Flush => rec.flush(),
                     Wake::NetworkChange if start.elapsed() < MAX_SETTLE => continue,
                     _ => return Wake::NetworkChange,
                 }
