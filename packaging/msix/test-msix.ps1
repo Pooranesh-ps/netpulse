@@ -50,7 +50,9 @@ try {
     }
     function Stop-Core {
         & $alias stop
-        Start-Sleep -Seconds 3
+        # A check already under way (pings to a silent router can take seconds) finishes first.
+        $deadline = (Get-Date).AddSeconds(20)
+        while ((Get-Process netpulse-core -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
         if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "netpulse-core ignored stop" }
     }
 
