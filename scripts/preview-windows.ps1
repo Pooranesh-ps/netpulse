@@ -81,3 +81,11 @@ Get-Process netpulse-widget -ErrorAction SilentlyContinue | Stop-Process
 $deadline = (Get-Date).AddSeconds(20)
 while ((Get-Process netpulse-core -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 "Widget and dashboard OK"
+
+# Print the screenshots into the log as well (base64), so they can be read
+# where artifact downloads are not available.
+foreach ($f in Get-ChildItem $out -Filter *.png) {
+    "----- BEGIN $($f.Name) -----"
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) -split "(.{1,16000})" | Where-Object { $_ }
+    "----- END $($f.Name) -----"
+}
