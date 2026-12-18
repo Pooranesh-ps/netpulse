@@ -6,8 +6,10 @@
 //! from its own folder with no window. netpulse-core keeps a single instance,
 //! so starting it again while it already runs does nothing.
 //!
-//! `netpulse-agent --background` (used at sign-in) starts monitoring silently.
-//! Without it (opened from the Start menu) it also says what NetPulse is doing.
+//! At sign-in the package's startup task runs a copy named
+//! `netpulse-startup.exe` (a startup task cannot pass arguments), which starts
+//! monitoring silently; so does `--background`. Opened from the Start menu it
+//! also says what NetPulse is doing.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
@@ -16,7 +18,11 @@ fn main() -> std::process::ExitCode {
     use std::process::{Command, ExitCode};
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let background = std::env::args().skip(1).any(|a| a == "--background");
+    let started_at_sign_in = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_ascii_lowercase()))
+        .is_some_and(|stem| stem.ends_with("-startup"));
+    let background = started_at_sign_in || std::env::args().skip(1).any(|a| a == "--background");
 
     let started = std::env::current_exe()
         .map(|p| p.with_file_name("netpulse-core.exe"))
