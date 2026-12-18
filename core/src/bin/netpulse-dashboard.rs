@@ -117,6 +117,9 @@ mod win {
                     refresh(&data_dir, &proxy);
                 });
             }
+            "widget" => {
+                let _ = apps::spawn("netpulse-widget", &["--show"]);
+            }
             "folder" => {
                 let _ = std::process::Command::new("explorer.exe").arg(&data_dir).spawn();
             }

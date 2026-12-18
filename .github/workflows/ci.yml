@@ -76,6 +76,10 @@ jobs:
           if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\NetPulse")) { throw "install folder left behind" }
           "Install / uninstall OK"
 
+      - name: Corner widget and dashboard run (screenshots and memory)
+        shell: powershell
+        run: .\scripts\preview-windows.ps1 -BinDir core\target\release
+
       - name: Microsoft Store package installs, runs and uninstalls
         shell: powershell
         run: .\packaging\msix\test-msix.ps1 -BinDir core\target\release
@@ -86,3 +90,11 @@ jobs:
           path: |
             core/target/release/netpulse-core.exe
             core/target/release/netpulse-agent.exe
+            core/target/release/netpulse-widget.exe
+            core/target/release/netpulse-dashboard.exe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-screenshots
+          path: dist/preview

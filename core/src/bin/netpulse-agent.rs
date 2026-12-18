@@ -3,49 +3,38 @@
 //! A packaged app's startup task cannot pass arguments and would open a
 //! console window for a console program, so the package starts this small
 //! GUI-subsystem program instead. It starts `netpulse-core.exe run --quiet`
-//! from its own folder with no window. netpulse-core keeps a single instance,
-//! so starting it again while it already runs does nothing.
+//! and the corner widget from its own folder with no window. Both keep a
+//! single instance, so starting them again while they run does nothing.
 //!
 //! At sign-in the package's startup task runs a copy named
 //! `netpulse-startup.exe` (a startup task cannot pass arguments), which starts
-//! monitoring silently; so does `--background`. Opened from the Start menu it
-//! also says what NetPulse is doing.
+//! monitoring and the widget silently; so does `--background`. Opened from the
+//! Start menu it also opens the dashboard.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
-    use std::os::windows::process::CommandExt;
-    use std::process::{Command, ExitCode};
+    use netpulse_core::{apps, config};
+    use std::process::ExitCode;
 
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let started_at_sign_in = std::env::current_exe()
         .ok()
         .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_ascii_lowercase()))
         .is_some_and(|stem| stem.ends_with("-startup"));
     let background = started_at_sign_in || std::env::args().skip(1).any(|a| a == "--background");
 
-    let started = std::env::current_exe()
-        .map(|p| p.with_file_name("netpulse-core.exe"))
-        .and_then(|core| {
-            Command::new(core)
-                .args(["run", "--quiet"])
-                .creation_flags(CREATE_NO_WINDOW)
-                .spawn()
-        });
+    let data_dir = config::default_data_dir();
+    let _ = std::fs::create_dir_all(&data_dir);
+    let started = apps::ensure_core(&data_dir);
+    // The widget exits by itself if the user chose "Hide".
+    let _ = apps::spawn("netpulse-widget", &[]);
 
     match started {
         Ok(_) if background => ExitCode::SUCCESS,
         Ok(_) => {
-            message(
-                "NetPulse is running",
-                "NetPulse is now watching your internet connection in the background. \
-                 It starts by itself every time you sign in and has no window.\n\n\
-                 To see what it has recorded, open Terminal or PowerShell and run:\n\n\
-                 \u{20}   netpulse-core status     (outages and quality, last 24 hours)\n\
-                 \u{20}   netpulse-core once       (check the connection right now)\n\n\
-                 To turn off starting at sign-in: Settings > Apps > Startup.",
-                false,
-            );
+            if let Err(e) = apps::spawn("netpulse-dashboard", &[]) {
+                message("NetPulse", &format!("NetPulse is monitoring, but the dashboard could not open: {e}"), true);
+            }
             ExitCode::SUCCESS
         }
         Err(e) => {

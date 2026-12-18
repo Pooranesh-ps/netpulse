@@ -67,11 +67,15 @@ try {
     "Startup task program started monitoring: $($p.Path)"
     if (Get-Process netpulse-startup -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 2 }
     if (Get-Process netpulse-startup -ErrorAction SilentlyContinue) { throw "netpulse-startup did not exit (did it show a window?)" }
+    $w = Get-Process netpulse-widget -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($pkg.InstallLocation)*" }
+    if (-not $w) { throw "the startup task did not start the corner widget" }
+    "Startup task started the corner widget"
+    $w | Stop-Process
     Stop-Core
     & $alias status
     if ($LASTEXITCODE -ne 0) { throw "status failed" }
 
-    # 2. The Start menu entry, started the way Windows does. It also shows a message box.
+    # 2. The Start menu entry, started the way Windows does. It also opens the dashboard.
     Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -92,7 +96,11 @@ public static class Activator2 {
     "Started the Start menu entry (pid $agentPid)"
     $p = Wait-PackagedCore
     "Start menu entry started monitoring: $($p.Path)"
-    Stop-Process -Id $agentPid -ErrorAction SilentlyContinue   # close its message box
+    $deadline = (Get-Date).AddSeconds(20)
+    while (-not (Get-Process netpulse-dashboard -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    if (-not (Get-Process netpulse-dashboard -ErrorAction SilentlyContinue)) { throw "the Start menu entry did not open the dashboard" }
+    "Start menu entry opened the dashboard"
+    Get-Process netpulse-dashboard, netpulse-widget -ErrorAction SilentlyContinue | Stop-Process
     Stop-Core
 } finally {
     Remove-AppxPackage -Package $pkg.PackageFullName

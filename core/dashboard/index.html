@@ -208,6 +208,7 @@ footer a { color: var(--text-secondary); cursor: pointer; text-decoration: under
   <footer>
     <span>History stays on this PC. Nothing is sent anywhere.</span>
     <a id="folderLink" role="button" tabindex="0">Open data folder</a>
+    <a id="widgetLink" role="button" tabindex="0" title="The small status display in the corner of the screen">Show corner widget</a>
     <span class="spacer"></span>
     <span id="ver"></span>
   </footer>
@@ -484,6 +485,8 @@ $("refreshBtn").addEventListener("click", () => { $("refreshBtn").disabled = tru
 $("startBtn").addEventListener("click", () => { NP.starting(); send("start"); });
 $("folderLink").addEventListener("click", () => send("folder"));
 $("folderLink").addEventListener("keydown", (e) => { if (e.key === "Enter") send("folder"); });
+$("widgetLink").addEventListener("click", () => send("widget"));
+$("widgetLink").addEventListener("keydown", (e) => { if (e.key === "Enter") send("widget"); });
 window.addEventListener("resize", () => { if (doc) renderChart(doc.periods[period]); });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 setInterval(() => send("refresh"), 30000);
