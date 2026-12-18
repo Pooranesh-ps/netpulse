@@ -43,9 +43,13 @@ Either way, the installer:
 
 Running the installer again upgrades NetPulse and keeps your history.
 
-The exe is not code-signed yet, so Windows SmartScreen or your antivirus may
-warn about it the first time. Every release lists SHA-256 checksums in
-`SHA256SUMS.txt`, and the one-command installer checks them for you.
+The exe in the download is not code-signed, so Windows SmartScreen or your
+antivirus may warn about it the first time, and on Windows 11 PCs with
+**Smart App Control** turned on Windows blocks it ("could not verify its
+publisher"). A Microsoft Store version, which Microsoft signs and Smart App
+Control allows, is on its way (see [packaging/msix](packaging/msix/README.md)).
+Every release lists SHA-256 checksums in `SHA256SUMS.txt`, and the
+one-command installer checks them for you.
 
 ## Use
 
