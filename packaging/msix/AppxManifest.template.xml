@@ -51,12 +51,12 @@
       </Extensions>
     </Application>
 
-    <Application Id="Cli" Executable="netpulse-core.exe" EntryPoint="Windows.FullTrustApplication" desktop4:Subsystem="console">
+    <Application Id="Cli" Executable="netpulse-core.exe" EntryPoint="Windows.FullTrustApplication" desktop4:Subsystem="console" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="NetPulse command line" Description="netpulse-core command" AppListEntry="none"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="netpulse-core.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console" desktop4:SupportsMultipleInstances="true">
             <uap5:ExecutionAlias Alias="netpulse-core.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
