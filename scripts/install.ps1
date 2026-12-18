@@ -154,11 +154,11 @@ if ($RemoveData) {
 Set-Content -Path $Uninstaller -Value $uninstallScript -Encoding ASCII
 
 # --- 4. Start at sign-in and list in Settings > Apps ------------------------------
-# Never New-Item -Force an existing key: that wipes its other values.
-if (-not (Test-Path $RunKey)) { New-Item -Path $RunKey | Out-Null }
+# Only create keys that are missing: New-Item -Force on an existing key wipes its values.
+if (-not (Test-Path $RunKey)) { New-Item -Path $RunKey -Force | Out-Null }   # -Force: also create missing parent keys
 Set-ItemProperty -Path $RunKey -Name $AppName -Value $StartCmd
 
-if (-not (Test-Path $UninstKey)) { New-Item -Path $UninstKey | Out-Null }
+if (-not (Test-Path $UninstKey)) { New-Item -Path $UninstKey -Force | Out-Null }
 $sizeKb = [int][Math]::Ceiling((Get-Item $Exe).Length / 1KB)
 $props = @{
     DisplayName     = "NetPulse"
