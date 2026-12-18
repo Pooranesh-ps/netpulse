@@ -1,0 +1,7 @@
+/core/target/
+target/
+*.db
+*.db-wal
+*.db-shm
+*.log
+__pycache__/

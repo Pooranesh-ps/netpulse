@@ -1,0 +1,24 @@
+# NetPulse Core settings. Copy to %LOCALAPPDATA%\NetPulse\netpulse.conf
+# Every line is optional; anything missing uses the default shown here.
+# A bad line is logged and ignored, it never stops monitoring.
+
+targets = 1.1.1.1, 8.8.8.8        # public hosts to ping (two different providers)
+tcp_fallback_port = 443           # used only when ping is blocked
+dns_probe_name = www.msftconnecttest.com
+
+normal_interval_secs = 30         # healthy connection
+unstable_interval_secs = 10       # after loss / slow responses / recovery
+confirm_interval_secs = 3         # quick re-checks before declaring an outage
+offline_min_interval_secs = 5     # retry interval while offline starts here...
+offline_max_interval_secs = 30    # ...and doubles up to this
+
+pings_per_target = 3
+probe_timeout_ms = 1000
+outage_confirmations = 3          # failed checks in a row before an outage is recorded
+high_latency_ms = 250
+high_jitter_ms = 50
+
+flush_interval_secs = 600         # write history to disk at least this often
+flush_max_samples = 30            # ...or when this many checks are waiting
+retention_days_samples = 30
+retention_days_outages = 365
