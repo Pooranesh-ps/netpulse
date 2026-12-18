@@ -52,4 +52,4 @@ machine. Milestone 2 starts with that, using `scripts/measure-windows.ps1`.
   skipped when no IPv4 DNS server is configured.
 * The outage cause stays as first detected (for example `internet`), even if
   it later becomes `no_network`. The log records the change.
-* Times in the log and `status` are UTC. The dashboard will show local time.
+* Times in the log and `status` are shown in your local time, with the UTC offset (for example `+05:30`). The database stores UTC.

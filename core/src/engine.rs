@@ -6,7 +6,7 @@ use crate::monitor::{Mode, Monitor, Sample, Verdict};
 use crate::platform::{Wake, Waiter};
 use crate::scheduler::{Event, Scheduler};
 use crate::storage::Recorder;
-use crate::util::{fmt_duration, fmt_utc, now_unix};
+use crate::util::{fmt_duration, fmt_local, now_unix};
 use crate::{info, warn};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -106,7 +106,7 @@ fn sleep_until_next(waiter: &Waiter, wait: Duration) -> Wake {
 fn handle_event(rec: &mut Recorder, ts: i64, e: Event) {
     match &e {
         Event::OutageStarted { start_ts, cause } => {
-            warn!("OUTAGE started at {}: {}", fmt_utc(*start_ts), cause.explain());
+            warn!("OUTAGE started at {}: {}", fmt_local(*start_ts), cause.explain());
         }
         Event::OutageEnded { start_ts, end_ts, reason } => {
             info!("outage ended ({}) after {}", reason.as_str(), fmt_duration(end_ts - start_ts));

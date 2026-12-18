@@ -170,7 +170,14 @@ fn once(cfg: &Config) -> ExitCode {
     if let Some(l) = s.loss_pct {
         println!("  packet loss:     {l:.0}%");
     }
-    println!("  DNS:             {:?}", sig.dns);
+    let dns = match sig.dns {
+        Some(dns::DnsResult::Ok(t)) => format!("working ({:.0} ms)", t.as_secs_f64() * 1000.0),
+        Some(dns::DnsResult::Failed) => "the DNS server answered but could not look up the test name".to_string(),
+        Some(dns::DnsResult::NoResponse) => "no answer from your DNS server".to_string(),
+        Some(dns::DnsResult::Unknown) => "not tested (no IPv4 DNS server configured)".to_string(),
+        None => "not tested".to_string(),
+    };
+    println!("  DNS:             {dns}");
     if s.verdict.is_online() { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }
 
@@ -191,7 +198,7 @@ fn status(data_dir: &std::path::Path) -> ExitCode {
     };
     match &s.last {
         Some((ts, v, lat, loss)) => {
-            print!("Last check: {} — {v}", util::fmt_utc(*ts));
+            print!("Last check: {} — {v}", util::fmt_local(*ts));
             if let Some(l) = lat {
                 print!(", {l:.0} ms");
             }
@@ -220,11 +227,11 @@ fn status(data_dir: &std::path::Path) -> ExitCode {
             match end {
                 Some(e) => println!(
                     "  {}  lasted {:<8} cause: {cause:<14} ended: {}",
-                    util::fmt_utc(*start),
+                    util::fmt_local(*start),
                     util::fmt_duration(e - start),
                     reason.as_deref().unwrap_or("?")
                 ),
-                None => println!("  {}  ONGOING           cause: {cause}", util::fmt_utc(*start)),
+                None => println!("  {}  ONGOING           cause: {cause}", util::fmt_local(*start)),
             }
         }
     }

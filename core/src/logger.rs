@@ -38,7 +38,7 @@ fn open(path: &PathBuf) -> (Option<File>, u64) {
 }
 
 pub fn write(level: &str, msg: std::fmt::Arguments) {
-    let line = format!("{} {:<5} {}\n", crate::util::fmt_utc(crate::util::now_unix()), level, msg);
+    let line = format!("{} {:<5} {}\n", crate::util::fmt_local(crate::util::now_unix()), level, msg);
     let mut guard = SINK.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = guard.as_mut() else {
         eprint!("{line}");
