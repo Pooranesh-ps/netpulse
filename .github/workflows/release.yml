@@ -45,19 +45,7 @@ jobs:
       - name: Package
         if: steps.ver.outputs.release == 'true'
         shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $tag = "${{ steps.ver.outputs.tag }}"
-          New-Item -ItemType Directory dist, stage | Out-Null
-          $exes = "netpulse-core.exe", "netpulse-widget.exe", "netpulse-dashboard.exe" | ForEach-Object { "core\target\release\$_" }
-          Copy-Item $exes dist\
-          Copy-Item $exes, scripts\install.ps1, scripts\install.cmd, netpulse.conf.example, LICENSE, README.md stage\
-          Compress-Archive -Path stage\* -DestinationPath "dist\NetPulse-$tag-windows-x64.zip"
-          $lines = Get-ChildItem dist | Sort-Object Name | ForEach-Object {
-            "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $_.Name
-          }
-          [IO.File]::WriteAllText("$PWD\dist\SHA256SUMS.txt", ($lines -join "`n") + "`n")
-          Get-Content dist\SHA256SUMS.txt
+        run: .\scripts\package-release.ps1 -Tag "${{ steps.ver.outputs.tag }}"
 
       - name: Publish GitHub release
         if: steps.ver.outputs.release == 'true'
@@ -66,7 +54,7 @@ jobs:
         shell: powershell
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
-          gh release create $tag (Get-ChildItem dist).FullName --target "${{ github.sha }}" --title "NetPulse $tag" --generate-notes
+          gh release create $tag (Get-ChildItem dist\release).FullName --target "${{ github.sha }}" --title "NetPulse $tag" --generate-notes
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
 
       - name: Check the published release installs
