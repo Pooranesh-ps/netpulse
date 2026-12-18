@@ -34,17 +34,18 @@ The `netpulse-core` command below works in any Terminal. Uninstall it like any
 Store app.
 
 **Without the Store.** No administrator rights are needed: these install for
-your Windows user only. They do **not** work on PCs with Smart App Control
-turned on (see below).
+your Windows user only.
 
-**Option 1: one command.** Open PowerShell (press Start, type `PowerShell`,
+**Option 1: one command** (also works with Smart App Control on). Open PowerShell (press Start, type `PowerShell`,
 press Enter) and paste:
 
 ```powershell
 irm https://raw.githubusercontent.com/Pooranesh-ps/netpulse/main/scripts/install.ps1 | iex
 ```
 
-**Option 2: download.** Go to the
+**Option 2: download** (blocked when Smart App Control is on, because
+Windows then refuses every script downloaded from the internet, including
+`install.cmd`; use the Store or Option 1). Go to the
 [latest release](https://github.com/Pooranesh-ps/netpulse/releases/latest),
 download `NetPulse-<version>-windows-x64.zip`, unzip it, and double-click
 `install.cmd`.
@@ -59,9 +60,10 @@ Either way, the installer:
 Running the installer again upgrades NetPulse and keeps your history.
 
 The exe in the download is not code-signed, so Windows SmartScreen or your
-antivirus may warn about it the first time, and on Windows 11 PCs with
-**Smart App Control** turned on Windows blocks it ("could not verify its
-publisher"): use the Microsoft Store version instead (how it is built:
+antivirus may warn about it the first time (*More info > Run anyway*). On
+Windows 11 PCs with **Smart App Control** turned on, whether an unsigned exe
+may run depends on Microsoft's cloud check, so the Microsoft Store version is
+the dependable choice there (how it is built:
 [packaging/msix](packaging/msix/README.md)).
 Every release lists SHA-256 checksums in `SHA256SUMS.txt`, and the
 one-command installer checks them for you.
