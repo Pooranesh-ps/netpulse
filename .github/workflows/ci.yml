@@ -76,7 +76,13 @@ jobs:
           if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\NetPulse")) { throw "install folder left behind" }
           "Install / uninstall OK"
 
+      - name: Microsoft Store package installs, runs and uninstalls
+        shell: powershell
+        run: .\packaging\msix\test-msix.ps1 -BinDir core\target\release
+
       - uses: actions/upload-artifact@v4
         with:
           name: netpulse-core-windows-x64
-          path: core/target/release/netpulse-core.exe
+          path: |
+            core/target/release/netpulse-core.exe
+            core/target/release/netpulse-agent.exe

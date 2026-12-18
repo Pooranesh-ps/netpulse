@@ -1,0 +1,76 @@
+<#
+.SYNOPSIS
+  CI check: build the MSIX with a test identity, sign it with a throwaway
+  certificate, install it, and check that it starts, answers on the command
+  line and uninstalls. Needs administrator rights (to trust the test
+  certificate), as on GitHub's Windows runners.
+#>
+param([Parameter(Mandatory)] [string]$BinDir)
+$ErrorActionPreference = "Stop"
+$root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+$name = "NetPulse.Test"
+$subject = "CN=NetPulse Test"
+$msix = Join-Path $root "dist\NetPulse-test-x64.msix"
+
+& (Join-Path $PSScriptRoot "build-msix.ps1") -BinDir $BinDir -IdentityName $name -Publisher $subject `
+    -PublisherDisplayName "NetPulse Test" -OutFile $msix
+
+# Throwaway code signing certificate, trusted on this machine only.
+$cert = New-SelfSignedCertificate -Type Custom -Subject $subject -KeyUsage DigitalSignature `
+    -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+$cer = Join-Path ([IO.Path]::GetTempPath()) "netpulse-test.cer"
+Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+
+$signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+    Sort-Object FullName -Descending | Select-Object -First 1
+& $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+
+Add-AppxPackage -Path $msix
+$pkg = Get-AppxPackage -Name $name
+if (-not $pkg) { throw "package did not install" }
+"Installed $($pkg.PackageFullName)"
+try {
+    $alias = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\netpulse-core.exe"
+    $deadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path $alias) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    $v = & $alias --version
+    if ($LASTEXITCODE -ne 0 -or $v -notmatch "^netpulse-core ") { throw "command line alias failed: $v" }
+    "Alias OK: $v"
+
+    # Start the hidden sign-in entry the way Windows does.
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+[ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IApplicationActivationManager {
+    int ActivateApplication(string appUserModelId, string arguments, int options, out uint processId);
+}
+[ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
+public class ApplicationActivationManager { }
+public static class Activator2 {
+    public static uint Start(string aumid) {
+        var m = (IApplicationActivationManager)new ApplicationActivationManager();
+        uint pid; Marshal.ThrowExceptionForHR(m.ActivateApplication(aumid, null, 0, out pid)); return pid;
+    }
+}
+"@
+    $agentPid = [Activator2]::Start("$($pkg.PackageFamilyName)!Background")
+    "Started the Background entry (pid $agentPid)"
+    Start-Sleep -Seconds 15
+    $p = Get-Process netpulse-core -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($pkg.InstallLocation)*" }
+    if (-not $p) { throw "netpulse-core is not running from the package" }
+    "Monitoring runs from the package: $($p.Path)"
+
+    & $alias stop
+    Start-Sleep -Seconds 3
+    if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "netpulse-core ignored stop" }
+    & $alias status
+    if ($LASTEXITCODE -ne 0) { throw "status failed" }
+} finally {
+    Remove-AppxPackage -Package $pkg.PackageFullName
+    Remove-Item -Path "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)", "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+}
+if (Get-AppxPackage -Name $name) { throw "package still installed after removal" }
+"MSIX install / run / uninstall OK"

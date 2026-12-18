@@ -1,0 +1,48 @@
+name: Microsoft Store package
+
+# Builds the MSIX to upload to Partner Center (Microsoft Store). The Store signs
+# it for free, which is what lets NetPulse install on PCs with Smart App Control.
+#
+# Runs for every release tag, or by hand: Actions > Microsoft Store package > Run workflow.
+# Needs three repository variables (Settings > Secrets and variables > Actions > Variables),
+# copied from Partner Center > NetPulse > Product management > Product identity:
+#   MSIX_IDENTITY_NAME             Package/Identity/Name
+#   MSIX_PUBLISHER                 Package/Identity/Publisher (starts with CN=)
+#   MSIX_PUBLISHER_DISPLAY_NAME    Package/Properties/PublisherDisplayName
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+
+      - name: Build
+        working-directory: core
+        run: cargo build --release
+
+      - name: Build the Store package
+        shell: powershell
+        env:
+          IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if (-not $env:IDENTITY_NAME -or -not $env:PUBLISHER -or -not $env:PUBLISHER_DISPLAY_NAME) {
+            throw "Set the MSIX_IDENTITY_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_DISPLAY_NAME repository variables first (see the top of this workflow)."
+          }
+          .\packaging\msix\build-msix.ps1 -BinDir core\target\release `
+            -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-store-upload
+          path: dist/*.msix
+          if-no-files-found: error
