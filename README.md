@@ -1,16 +1,80 @@
 # NetPulse
 
-A very lightweight Windows internet connection monitor.
+A very lightweight internet connection monitor for Windows. It runs quietly in
+the background, notices when your connection drops or gets bad, and keeps a
+local history of outages and connection quality so you can see what happened
+and when.
 
-* **NetPulse Core** (`core/`, Rust): runs quietly in the background, checks
-  your connection, and records outages and connection quality locally.
-* **NetPulse Dashboard** (Python + PySide6): planned for Milestone 3. Shows
-  the history in plain English. It runs only when you open it.
+* **NetPulse Core** (`core/`, Rust): the background monitor. A single small
+  exe that uses very little CPU and memory.
+* **NetPulse Dashboard** (Python + PySide6): planned. Shows the history in
+  plain English, and runs only when you open it.
 
-Status: **Milestone 1 (monitoring engine) complete.** See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/MILESTONE-1.md](docs/MILESTONE-1.md).
+NetPulse is free and open source under the [MIT license](LICENSE).
 
-## Build
+> **Status: early release.** The monitoring engine is complete and tested
+> automatically on Windows, but it has had little real-world use so far.
+> Please [open an issue](https://github.com/Pooranesh-ps/netpulse/issues) if
+> something doesn't work.
+
+## Install (Windows 10 or 11, 64-bit)
+
+No administrator rights are needed. NetPulse installs for your Windows user
+only.
+
+**Option 1: one command.** Open PowerShell (press Start, type `PowerShell`,
+press Enter) and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/Pooranesh-ps/netpulse/main/scripts/install.ps1 | iex
+```
+
+**Option 2: download.** Go to the
+[latest release](https://github.com/Pooranesh-ps/netpulse/releases/latest),
+download `NetPulse-<version>-windows-x64.zip`, unzip it, and double-click
+`install.cmd`.
+
+Either way, the installer:
+
+* copies `netpulse-core.exe` to `%LOCALAPPDATA%\Programs\NetPulse`,
+* starts it now, with no window, and makes it start the same way every time
+  you sign in,
+* adds **NetPulse** to *Settings > Apps* so you can uninstall it from there.
+
+Running the installer again upgrades NetPulse and keeps your history.
+
+The exe is not code-signed yet, so Windows SmartScreen or your antivirus may
+warn about it the first time. Every release lists SHA-256 checksums in
+`SHA256SUMS.txt`, and the one-command installer checks them for you.
+
+## Use
+
+NetPulse works on its own once installed. To see what it has recorded, open
+PowerShell and run:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" status   # outages and quality, last 24 hours
+& "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" once     # check the connection right now, explained
+& "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" stop     # stop it until you next sign in
+```
+
+## Uninstall
+
+*Settings > Apps > Installed apps > NetPulse > Uninstall*, or run
+`%LOCALAPPDATA%\Programs\NetPulse\uninstall.ps1`. Your history is kept in
+`%LOCALAPPDATA%\NetPulse` unless you delete that folder (or run the
+uninstaller with `-RemoveData`).
+
+## Privacy, data and settings
+
+Everything stays on your PC in `%LOCALAPPDATA%\NetPulse\`:
+`netpulse.db` (history), `netpulse-core.log`, and an optional
+`netpulse.conf` (copy [netpulse.conf.example](netpulse.conf.example) there to
+change the check intervals or test servers). Nothing is sent anywhere. The
+only network traffic is small connectivity tests: pings, TCP handshakes, and
+one DNS lookup per check.
+
+## Build from source
 
 ```powershell
 # Windows (Rust from https://rustup.rs, MSVC or GNU toolchain)
@@ -22,8 +86,14 @@ cargo build --release
 .\target\release\netpulse-core.exe stop      # stop a running instance cleanly
 ```
 
+Install your own build with
+`powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -ExePath core\target\release\netpulse-core.exe`.
+
 Cross-compiling from Linux: `rustup target add x86_64-pc-windows-gnu`, install
 `gcc-mingw-w64-x86-64`, then run `cargo build --release --target x86_64-pc-windows-gnu`.
+
+Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/MILESTONE-1.md](docs/MILESTONE-1.md).
 
 ## Test
 
@@ -34,11 +104,20 @@ sudo tests/linux/scenario.sh target/debug/netpulse-core   # Linux: simulated out
 ```
 
 On Windows, measure real resource use with `scripts\measure-windows.ps1`.
+GitHub Actions runs the unit tests on Windows and Linux for every change, and
+on Windows also installs the built exe, checks it runs in the background and
+saves history, then uninstalls it.
 
-## Data and settings
+## Releasing
 
-Everything is stored in `%LOCALAPPDATA%\NetPulse\`:
-`netpulse.db` (history), `netpulse-core.log`, and an optional
-`netpulse.conf` (see `netpulse.conf.example`). Nothing is sent anywhere.
-The only network traffic is small connectivity tests: pings, TCP handshakes,
-and one DNS lookup per check.
+1. Set `version` in `core/Cargo.toml` (for example `0.1.0`) and merge to `main`.
+2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+
+The Release workflow builds the exe on Windows, publishes it with the zip and
+`SHA256SUMS.txt` as a GitHub release, and then checks that the one-command
+installer can install it.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `cargo test` in `core/`
+before opening a pull request.
