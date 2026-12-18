@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Microsoft Store (MSIX) package for NetPulse. build-msix.ps1 fills in the
-  {{...}} values. The Store signs the package, so it needs no certificate.
+  placeholder values. The Store signs the package, so it needs no certificate.
 
   Three entries, all running from the package folder:
     NetPulse    Start menu entry. Starts monitoring and says what NetPulse does.
