@@ -53,6 +53,8 @@ try {
         if (-not (Test-Path $src)) { throw "$src not found. Run: cargo build --release" }
         Copy-Item $src $stage
     }
+    # The startup task runs this copy; netpulse-agent starts silently when named *-startup.exe.
+    Copy-Item (Join-Path $stage "netpulse-agent.exe") (Join-Path $stage "netpulse-startup.exe")
     Copy-Item -Recurse (Join-Path $PSScriptRoot "Assets") $stage
     Copy-Item (Join-Path $root "LICENSE") $stage
     Copy-Item (Join-Path $root "netpulse.conf.example") $stage

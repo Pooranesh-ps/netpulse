@@ -39,7 +39,37 @@ try {
     if ($LASTEXITCODE -ne 0 -or $v -notmatch "^netpulse-core ") { throw "command line alias failed: $v" }
     "Alias OK: $v"
 
-    # Start the hidden sign-in entry the way Windows does.
+    function Wait-PackagedCore {
+        $deadline = (Get-Date).AddSeconds(20)
+        while ((Get-Date) -lt $deadline) {
+            $p = Get-Process netpulse-core -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($pkg.InstallLocation)*" }
+            if ($p) { return $p }
+            Start-Sleep -Milliseconds 500
+        }
+        throw "netpulse-core is not running from the package"
+    }
+    function Stop-Core {
+        & $alias stop
+        Start-Sleep -Seconds 3
+        if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "netpulse-core ignored stop" }
+    }
+
+    # The Store rejects hidden entries, so the package must show exactly one app.
+    $apps = ([xml](Get-Content -Raw (Join-Path $pkg.InstallLocation "AppxManifest.xml"))).Package.Applications.Application
+    if (@($apps).Count -ne 1) { throw "expected one Application in the manifest, found $(@($apps).Count)" }
+
+    # 1. What the sign-in startup task runs: the silent copy, inside the package.
+    Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId "NetPulse" `
+        -Command (Join-Path $pkg.InstallLocation "netpulse-startup.exe")
+    $p = Wait-PackagedCore
+    "Startup task program started monitoring: $($p.Path)"
+    if (Get-Process netpulse-startup -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 2 }
+    if (Get-Process netpulse-startup -ErrorAction SilentlyContinue) { throw "netpulse-startup did not exit (did it show a window?)" }
+    Stop-Core
+    & $alias status
+    if ($LASTEXITCODE -ne 0) { throw "status failed" }
+
+    # 2. The Start menu entry, started the way Windows does. It also shows a message box.
     Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -56,18 +86,12 @@ public static class Activator2 {
     }
 }
 "@
-    $agentPid = [Activator2]::Start("$($pkg.PackageFamilyName)!Background")
-    "Started the Background entry (pid $agentPid)"
-    Start-Sleep -Seconds 15
-    $p = Get-Process netpulse-core -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($pkg.InstallLocation)*" }
-    if (-not $p) { throw "netpulse-core is not running from the package" }
-    "Monitoring runs from the package: $($p.Path)"
-
-    & $alias stop
-    Start-Sleep -Seconds 3
-    if (Get-Process netpulse-core -ErrorAction SilentlyContinue) { throw "netpulse-core ignored stop" }
-    & $alias status
-    if ($LASTEXITCODE -ne 0) { throw "status failed" }
+    $agentPid = [Activator2]::Start("$($pkg.PackageFamilyName)!NetPulse")
+    "Started the Start menu entry (pid $agentPid)"
+    $p = Wait-PackagedCore
+    "Start menu entry started monitoring: $($p.Path)"
+    Stop-Process -Id $agentPid -ErrorAction SilentlyContinue   # close its message box
+    Stop-Core
 } finally {
     Remove-AppxPackage -Package $pkg.PackageFullName
     Remove-Item -Path "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)", "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue

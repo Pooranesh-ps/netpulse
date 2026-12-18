@@ -6,17 +6,18 @@ published in the Microsoft Store are signed by Microsoft for free, and
 individual developers can publish there for free. So NetPulse is offered in
 the Store as an MSIX package.
 
-What the package contains:
+What the package contains (one app: the Store rejects hidden entries):
 
-| Entry | What it runs | Purpose |
+| Part | What it runs | Purpose |
 |---|---|---|
-| NetPulse (Start menu) | `netpulse-agent.exe` | Starts monitoring and shows a short note on how to see results |
-| Background (hidden) | `netpulse-agent.exe --background` | Starts monitoring with no window at every sign-in (Settings > Apps > Startup can turn it off) |
-| Cli (hidden) | `netpulse-core.exe` | Makes `netpulse-core status` / `once` / `stop` work in Terminal |
+| Start menu entry | `netpulse-agent.exe` | Starts monitoring and shows a short note on how to see results |
+| Startup task | `netpulse-startup.exe` | Starts monitoring with no window at every sign-in (Settings > Apps > Startup can turn it off) |
+| Command alias | `netpulse-core.exe` | Makes `netpulse-core status` / `once` / `stop` work in Terminal |
 
 `netpulse-agent.exe` (`core/src/bin/netpulse-agent.rs`) is a small windowless
 launcher. It is needed because a packaged startup task cannot pass arguments and
-would otherwise open a console window.
+would otherwise open a console window. `netpulse-startup.exe` is a copy of it:
+it starts silently because of its file name.
 
 Inside the package, Windows keeps NetPulse's `%LOCALAPPDATA%\NetPulse` folder
 (history, settings, log) in the package's private storage and deletes it when
