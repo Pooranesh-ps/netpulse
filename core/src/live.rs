@@ -41,7 +41,9 @@ impl Live {
     }
 }
 
-/// Memory layout of the shared block (C layout, 24 bytes).
+/// Memory layout of the shared block (C layout, 24 bytes). Only the Windows
+/// build shares it; the development build uses it in tests.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Block {
@@ -54,6 +56,7 @@ struct Block {
     _pad: u32,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn encode(l: &Live) -> Block {
     Block {
         seq: 0,
@@ -68,6 +71,7 @@ fn encode(l: &Live) -> Block {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn decode(b: &Block) -> Option<Live> {
     let state = match b.state {
         1 => State::Healthy,
