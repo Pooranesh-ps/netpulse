@@ -5,6 +5,8 @@ the background, notices when your connection drops or gets bad, and keeps a
 local history of outages and connection quality so you can see what happened
 and when.
 
+## Components
+
 * **NetPulse Core** (`core/`, Rust): the background monitor. A single small
   exe that uses very little CPU and memory.
 * **Corner widget**: a tiny always-on-top pill in the bottom-left corner of
@@ -15,6 +17,33 @@ and when.
 * **Dashboard**: opens when you click the widget or start NetPulse from the
   Start menu. History chart, outage list and "check now". It runs only while
   it is open.
+
+## Features
+
+* **Multi-signal checks:** route, router, two public hosts by ping, a TCP
+  fallback and DNS, combined into a healthy / degraded / offline verdict with
+  a likely cause for each outage.
+* **Adaptive checking:** every 30 s when healthy, 10 s when unstable, quick
+  confirmation checks, and backoff while offline. Windows network-change
+  notifications trigger an immediate re-check.
+* **Outage history:** confirmed outages, short blips and recoveries are stored
+  in a local SQLite database, with sleep and hibernate handled correctly.
+* **Very low overhead:** the monitor is one small exe that uses a few MB of
+  memory and a tiny fraction of one CPU core.
+* **Private by design:** no account, no telemetry; all data stays on your PC.
+
+## Tech stack
+
+* **Rust** (2021 edition) for the monitor, widget and dashboard host.
+* **SQLite** via [rusqlite](https://github.com/rusqlite/rusqlite) (bundled) for
+  history.
+* **Win32 API** via [windows-sys](https://github.com/microsoft/windows-rs) for
+  networking, the corner widget and system integration.
+* **WebView2** via [wry](https://github.com/tauri-apps/wry) and
+  [tao](https://github.com/tauri-apps/tao) for the dashboard, with a plain
+  HTML/CSS/JavaScript front end (`core/dashboard/`).
+* **PowerShell** installer and packaging scripts, **MSIX** packaging for the
+  Microsoft Store, and **GitHub Actions** for CI and releases.
 
 NetPulse is free and open source under the [MIT license](LICENSE).
 
