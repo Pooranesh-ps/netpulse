@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://speed.cloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NetPulse</title>
 <style>
@@ -523,15 +524,23 @@ const ST_DOWN_MAX = 250e6, ST_UP_MAX = 60e6;   // bytes, caps data use on fast l
 let stBusy = false;
 const mbps = (bits) => bits >= 100e6 ? (bits / 1e6).toFixed(0) : (bits / 1e6).toFixed(1);
 function stShow(id, value, unit) { $(id).innerHTML = esc(value) + "<small>" + unit + "</small>"; }
+// Round trip of tiny requests. Uses the browser's own timing of each request
+// (request sent to first byte back), so connection setup and page work are
+// not counted.
 async function stLatency() {
+  performance.clearResourceTimings();
   const times = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
+    const url = ST_HOST + "/__down?bytes=0&n=" + Date.now() + i;
     const t0 = performance.now();
-    const r = await fetch(ST_HOST + "/__down?bytes=0", { cache: "no-store" });
+    const r = await fetch(url, { cache: "no-store" });
     await r.arrayBuffer();
-    times.push(performance.now() - t0);
+    const wall = performance.now() - t0;
+    const e = performance.getEntriesByName(url).pop();
+    const precise = e && e.requestStart > 0 && e.responseStart > e.requestStart ? e.responseStart - e.requestStart : 0;
+    if (i > 0) times.push(precise || wall);   // the first one also opens the connection
   }
-  times.shift();                      // the first one includes connection setup
+  performance.clearResourceTimings();
   times.sort((a, b) => a - b);
   return times[Math.floor(times.length / 2)];
 }

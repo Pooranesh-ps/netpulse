@@ -68,7 +68,7 @@ if ($r.Headers["Access-Control-Allow-Origin"] -ne "*") { throw "speed test serve
 # Dashboard: needs the WebView2 runtime (part of Windows 11 and the runner).
 # --speedtest runs a speed test right away, so the screenshot shows real results.
 Start-Process (Join-Path $BinDir "netpulse-dashboard.exe") -ArgumentList "--speedtest"
-Start-Sleep -Seconds 30
+Start-Sleep -Seconds 45
 if (-not (Get-Process netpulse-dashboard -ErrorAction SilentlyContinue)) { throw "the dashboard did not stay open" }
 $dashMem = Memory "netpulse-dashboard"
 Save-Screen "dashboard.png" $screen.Bounds
