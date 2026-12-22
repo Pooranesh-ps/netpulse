@@ -1,18 +1,9 @@
 //! NetPulse Core — lightweight background internet connection monitor.
 
-mod config;
-mod dns;
-mod engine;
-mod logger;
-mod monitor;
-mod platform;
-mod probe;
-mod scheduler;
-mod storage;
-mod util;
-
-use config::Config;
-use monitor::{degraded, Mode, Monitor, Verdict};
+use netpulse_core::config::{self, Config};
+use netpulse_core::{dns, engine, logger, platform, report, storage, util};
+use netpulse_core::{error, info, warn};
+use netpulse_core::monitor::{degraded, Mode, Monitor, Verdict};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -51,7 +42,7 @@ fn main() -> ExitCode {
                 println!("netpulse-core {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
-            "run" | "once" | "status" | "stop" => cmd = a,
+            "run" | "once" | "status" | "stop" | "report" => cmd = a,
             other => return fail(&format!("unknown argument '{other}'\n\n{USAGE}")),
         }
     }
@@ -75,6 +66,24 @@ fn main() -> ExitCode {
             once(&cfg)
         }
         "status" => status(&data_dir),
+        // Undocumented: the dashboard's data as JSON, for troubleshooting.
+        "report" => {
+            let running = platform::is_running(&data_dir);
+            let now = util::now_unix();
+            let path = data_dir.join("netpulse.db");
+            let doc = if path.exists() {
+                match rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .and_then(|c| report::build(&c, now, running, env!("CARGO_PKG_VERSION")))
+                {
+                    Ok(d) => d,
+                    Err(e) => return fail(&format!("cannot read history: {e}")),
+                }
+            } else {
+                report::empty(now, running, env!("CARGO_PKG_VERSION"))
+            };
+            println!("{doc}");
+            ExitCode::SUCCESS
+        }
         "stop" => match platform::request_stop_of_running_instance(&data_dir) {
             Ok(true) => {
                 println!("Stop requested.");
@@ -170,7 +179,14 @@ fn once(cfg: &Config) -> ExitCode {
     if let Some(l) = s.loss_pct {
         println!("  packet loss:     {l:.0}%");
     }
-    println!("  DNS:             {:?}", sig.dns);
+    let dns = match sig.dns {
+        Some(dns::DnsResult::Ok(t)) => format!("working ({:.0} ms)", t.as_secs_f64() * 1000.0),
+        Some(dns::DnsResult::Failed) => "the DNS server answered but could not look up the test name".to_string(),
+        Some(dns::DnsResult::NoResponse) => "no answer from your DNS server".to_string(),
+        Some(dns::DnsResult::Unknown) => "not tested (no IPv4 DNS server configured)".to_string(),
+        None => "not tested".to_string(),
+    };
+    println!("  DNS:             {dns}");
     if s.verdict.is_online() { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }
 
@@ -191,7 +207,7 @@ fn status(data_dir: &std::path::Path) -> ExitCode {
     };
     match &s.last {
         Some((ts, v, lat, loss)) => {
-            print!("Last check: {} — {v}", util::fmt_utc(*ts));
+            print!("Last check: {} — {v}", util::fmt_local(*ts));
             if let Some(l) = lat {
                 print!(", {l:.0} ms");
             }
@@ -220,11 +236,11 @@ fn status(data_dir: &std::path::Path) -> ExitCode {
             match end {
                 Some(e) => println!(
                     "  {}  lasted {:<8} cause: {cause:<14} ended: {}",
-                    util::fmt_utc(*start),
+                    util::fmt_local(*start),
                     util::fmt_duration(e - start),
                     reason.as_deref().unwrap_or("?")
                 ),
-                None => println!("  {}  ONGOING           cause: {cause}", util::fmt_utc(*start)),
+                None => println!("  {}  ONGOING           cause: {cause}", util::fmt_local(*start)),
             }
         }
     }

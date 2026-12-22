@@ -20,7 +20,7 @@ NetPulse is two programs that share nothing but a database file and a local pipe
                                          │ \\.\pipe\NetPulse-<user SID>
                                          │ + read-only SQLite for graphs
                          ┌───────────────▼──────────────────────────┐
- user opens it ────────▶ │ NetPulse Dashboard (Python + PySide6, M3) │
+ user opens it ────────▶ │ NetPulse Dashboard (Rust + WebView2)      │
                          │ status, graphs, settings, explanations    │
                          │ closing it never stops the Core           │
                          └──────────────────────────────────────────┘
@@ -141,7 +141,7 @@ Normal (30 s) ──degraded──▶ Unstable (10 s) ──6 healthy checks─�
 | trust-dns / hickory | Async runtime and resolver caches | 60 lines of DNS wire format |
 | serde + toml / serde_json | Code size, allocations | Hand-parsed `key = value` |
 | tracing-subscriber / env_logger | regex, formatting layers | 70-line rotating file logger |
-| chrono | Time-zone database | Unix seconds; UTC formatting by hand |
+| chrono | Time-zone database | Unix seconds; local-time formatting by hand using the offset from the OS |
 | surge-ping / pnet | Raw sockets, which need admin, plus async | `IcmpSendEcho` |
 
 ### Security and privacy

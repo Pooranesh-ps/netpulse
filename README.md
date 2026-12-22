@@ -5,10 +5,45 @@ the background, notices when your connection drops or gets bad, and keeps a
 local history of outages and connection quality so you can see what happened
 and when.
 
+## Components
+
 * **NetPulse Core** (`core/`, Rust): the background monitor. A single small
   exe that uses very little CPU and memory.
-* **NetPulse Dashboard** (Python + PySide6): planned. Shows the history in
-  plain English, and runs only when you open it.
+* **Corner widget**: a tiny always-on-top pill in the bottom-left corner of
+  the screen showing the connection status, current ping and today's uptime
+  (`● 24 ms · 99.9% today`). Plain Win32 drawing, a few MB of memory, no
+  taskbar button, and it hides itself while a full-screen game or video is
+  in front. Drag it anywhere; right-click to hide it.
+* **Dashboard**: opens when you click the widget or start NetPulse from the
+  Start menu. History chart, outage list and "check now". It runs only while
+  it is open.
+
+## Features
+
+* **Multi-signal checks:** route, router, two public hosts by ping, a TCP
+  fallback and DNS, combined into a healthy / degraded / offline verdict with
+  a likely cause for each outage.
+* **Adaptive checking:** every 30 s when healthy, 10 s when unstable, quick
+  confirmation checks, and backoff while offline. Windows network-change
+  notifications trigger an immediate re-check.
+* **Outage history:** confirmed outages, short blips and recoveries are stored
+  in a local SQLite database, with sleep and hibernate handled correctly.
+* **Very low overhead:** the monitor is one small exe that uses a few MB of
+  memory and a tiny fraction of one CPU core.
+* **Private by design:** no account, no telemetry; all data stays on your PC.
+
+## Tech stack
+
+* **Rust** (2021 edition) for the monitor, widget and dashboard host.
+* **SQLite** via [rusqlite](https://github.com/rusqlite/rusqlite) (bundled) for
+  history.
+* **Win32 API** via [windows-sys](https://github.com/microsoft/windows-rs) for
+  networking, the corner widget and system integration.
+* **WebView2** via [wry](https://github.com/tauri-apps/wry) and
+  [tao](https://github.com/tauri-apps/tao) for the dashboard, with a plain
+  HTML/CSS/JavaScript front end (`core/dashboard/`).
+* **PowerShell** installer and packaging scripts, **MSIX** packaging for the
+  Microsoft Store, and **GitHub Actions** for CI and releases.
 
 NetPulse is free and open source under the [MIT license](LICENSE).
 
@@ -48,13 +83,15 @@ Windows then refuses every script downloaded from the internet, including
 `install.cmd`; use the Store or Option 1). Go to the
 [latest release](https://github.com/Pooranesh-ps/netpulse/releases/latest),
 download `NetPulse-<version>-windows-x64.zip`, unzip it, and double-click
-`install.cmd`.
+`install.cmd` (or right-click `install.ps1` > *Run with PowerShell*).
 
 Either way, the installer:
 
-* copies `netpulse-core.exe` to `%LOCALAPPDATA%\Programs\NetPulse`,
-* starts it now, with no window, and makes it start the same way every time
-  you sign in,
+* copies `netpulse-core.exe`, `netpulse-widget.exe` and
+  `netpulse-dashboard.exe` to `%LOCALAPPDATA%\Programs\NetPulse`,
+* starts monitoring (no window) and the corner widget now, and every time you
+  sign in,
+* adds **NetPulse** to the Start menu (opens the dashboard),
 * adds **NetPulse** to *Settings > Apps* so you can uninstall it from there.
 
 Running the installer again upgrades NetPulse and keeps your history.
@@ -70,8 +107,12 @@ one-command installer checks them for you.
 
 ## Use
 
-NetPulse works on its own once installed. To see what it has recorded, open
-PowerShell and run (with the Store version, just type `netpulse-core status`
+NetPulse works on its own once installed. Glance at the widget in the
+bottom-left corner, or click it (or open NetPulse from the Start menu) for
+the full history. Hid the widget? Open the dashboard and click
+*Show corner widget* at the bottom.
+
+From PowerShell (with the Store version, just type `netpulse-core status`
 or `netpulse-core once`):
 
 ```powershell

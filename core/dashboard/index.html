@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetPulse</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10);
+  --series-1: #257de0;
+  --series-1-wash: rgba(37,125,224,0.12);
+  --good: #0aac23;
+  --good-text: #006c10;
+  --warning: #fbb315;
+  --warning-text: #8a5a00;
+  --critical: #dc3c3d;
+  --critical-text: #b42324;
+  --nodata: #e3e3e0;
+  --button: #191919;
+  --button-text: #ffffff;
+  --ghost: rgba(11,11,11,0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #338ced;
+    --series-1-wash: rgba(51,140,237,0.16);
+    --good-text: #53c556;
+    --warning-text: #fbb315;
+    --critical-text: #ff7a7a;
+    --nodata: #2a2a2a;
+    --button: #efefef;
+    --button-text: #191919;
+    --ghost: rgba(255,255,255,0.06);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--text-primary);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 20px 24px 28px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+.brand svg { display: block; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; background: var(--ghost); color: var(--text-secondary); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.pill.off .dot { background: var(--critical); }
+.spacer { flex: 1; }
+button {
+  font: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
+  border: 0; border-radius: 8px; padding: 7px 14px;
+  background: var(--button); color: var(--button-text);
+}
+button.ghost { background: var(--ghost); color: var(--text-primary); font-weight: 500; }
+button:disabled { opacity: 0.55; cursor: default; }
+button:focus-visible, .tab:focus-visible, a:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+.now { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 24px; align-items: center; margin-bottom: 16px; }
+.verdict { display: flex; align-items: center; gap: 14px; }
+.verdict .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.verdict .icon svg { width: 24px; height: 24px; }
+.verdict h1 { margin: 0; font-size: 24px; line-height: 1.15; letter-spacing: -0.015em; font-weight: 650; }
+.verdict p { margin: 3px 0 0; color: var(--text-secondary); font-size: 13px; }
+.why { margin-top: 12px; font-size: 13.5px; }
+.why ul { margin: 4px 0 0; padding-left: 18px; }
+.facts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px 16px; }
+.fact .k { color: var(--text-secondary); font-size: 12px; }
+.fact .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+.fact .s { color: var(--text-secondary); font-size: 12px; }
+
+.bar { display: flex; align-items: center; gap: 12px; margin: 22px 0 12px; }
+.bar h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.tabs { display: inline-flex; background: var(--ghost); border-radius: 9px; padding: 3px; }
+.tab { border: 0; background: transparent; color: var(--text-secondary); font-weight: 500; padding: 5px 12px; border-radius: 7px; }
+.tab[aria-selected="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.12); font-weight: 600; }
+
+.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 12px; }
+.tile { padding: 14px 16px; }
+.tile .k { color: var(--text-secondary); font-size: 12.5px; }
+.tile .v { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: 2px; line-height: 1.2; }
+.tile .v small { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin-left: 2px; letter-spacing: 0; }
+.tile .s { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+
+.chart-card { padding: 16px 20px 14px; }
+.chart-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.chart-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.chart-head .sub { color: var(--text-secondary); font-size: 12.5px; }
+.legend { display: flex; gap: 14px; margin-left: auto; color: var(--text-secondary); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.14); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  white-space: nowrap; opacity: 0; transition: opacity 80ms; z-index: 2;
+}
+.tip b { display: block; font-size: 12px; margin-bottom: 3px; }
+.tip .row { display: flex; gap: 10px; justify-content: space-between; }
+.tip .row span:first-child { color: var(--text-secondary); }
+
+.out { margin-top: 12px; padding: 6px 0 4px; }
+.out h3 { margin: 10px 20px 6px; font-size: 14px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 20px; border-top: 1px solid var(--grid); vertical-align: top; }
+th { font-size: 12px; font-weight: 500; color: var(--text-secondary); border-top: 0; padding-top: 4px; padding-bottom: 6px; }
+td.when { white-space: nowrap; }
+td.dur { white-space: nowrap; font-weight: 600; }
+td .sub { color: var(--text-secondary); font-size: 12px; }
+.empty { padding: 18px 20px 16px; color: var(--text-secondary); }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ghost); white-space: nowrap; }
+.tag i { width: 7px; height: 7px; border-radius: 50%; }
+footer { margin-top: 16px; display: flex; gap: 16px; color: var(--text-secondary); font-size: 12px; }
+footer a { color: var(--text-secondary); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.notice { margin-bottom: 14px; padding: 12px 16px; border-radius: 12px; background: var(--ghost); display: flex; align-items: center; gap: 12px; }
+.notice p { margin: 0; flex: 1; }
+.hidden { display: none !important; }
+@media (max-width: 860px) {
+  .now { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .facts { grid-template-columns: repeat(3, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#257de0"/><path d="M4 14h4l2.5-6 4 11 2.5-5H22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      NetPulse
+    </div>
+    <span class="pill" id="runPill"><span class="dot"></span><span id="runText">Monitoring</span></span>
+    <div class="spacer"></div>
+    <button class="ghost" id="refreshBtn" title="Reload the history">Refresh</button>
+    <button id="checkBtn">Check now</button>
+  </header>
+
+  <div class="notice hidden" id="stoppedNotice">
+    <p><b>Monitoring is off.</b> NetPulse is not recording right now, so new outages won't be noticed.</p>
+    <button id="startBtn">Start monitoring</button>
+  </div>
+
+  <section class="card now" aria-live="polite">
+    <div>
+      <div class="verdict">
+        <div class="icon" id="vIcon"></div>
+        <div>
+          <h1 id="vTitle">Loading…</h1>
+          <p id="vWhen"></p>
+        </div>
+      </div>
+      <div class="why" id="vWhy"></div>
+    </div>
+    <div class="facts" id="facts"></div>
+  </section>
+
+  <div class="bar">
+    <h2>History</h2>
+    <div class="tabs" role="tablist" aria-label="Time range">
+      <button class="tab" role="tab" data-p="day" aria-selected="true">24 hours</button>
+      <button class="tab" role="tab" data-p="week" aria-selected="false">7 days</button>
+      <button class="tab" role="tab" data-p="month" aria-selected="false">30 days</button>
+    </div>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card chart-card">
+    <div class="chart-head">
+      <h3>Response time</h3>
+      <span class="sub" id="chartSub">average per 15 minutes, lower is better</span>
+      <div class="legend">
+        <span><i style="background:var(--good)"></i>Online</span>
+        <span><i style="background:var(--warning)"></i>Unstable</span>
+        <span><i style="background:var(--critical)"></i>Offline</span>
+        <span><i style="background:var(--nodata)"></i>Not monitored</span>
+      </div>
+    </div>
+    <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+  </section>
+
+  <section class="card out">
+    <h3 id="outTitle">Outages</h3>
+    <div id="outList"></div>
+  </section>
+
+  <footer>
+    <span>History stays on this PC. Nothing is sent anywhere.</span>
+    <a id="folderLink" role="button" tabindex="0">Open data folder</a>
+    <a id="widgetLink" role="button" tabindex="0" title="The small status display in the corner of the screen">Show corner widget</a>
+    <span class="spacer"></span>
+    <span id="ver"></span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const send = (m) => { if (window.ipc) window.ipc.postMessage(m); };
+let doc = null, live = null, period = "day";
+
+const PERIOD_TEXT = { day: "the last 24 hours", week: "the last 7 days", month: "the last 30 days" };
+const BUCKET_TEXT = { 900: "15 minutes", 3600: "hour", 21600: "6 hours" };
+const CAUSE = {
+  no_network: ["This PC wasn't connected to any network", "Wi-Fi off or cable unplugged"],
+  local_network: ["Your router stopped responding", "a problem in your home network or router"],
+  internet: ["Your internet provider was down", "your router was fine but the internet beyond it wasn't"],
+  unknown: ["The connection was lost", "cause not recorded"],
+};
+const CAUSE_NOW = {
+  no_network: "This PC isn't connected to any network. Check that Wi-Fi is on or the cable is plugged in.",
+  local_network: "Your router isn't responding, so the problem is likely in your home network. Try restarting the router.",
+  internet: "Your router is fine, but the internet beyond it isn't responding. This is usually your provider.",
+};
+const END = { recovered: "came back by itself", system_sleep: "PC went to sleep", engine_stopped: "monitoring was stopped" };
+const FLAGS = [[1, "some test messages were lost, so calls and games may stutter"], [2, "responses are slow, so pages may feel sluggish"],
+  [4, "response times are uneven, so video calls may break up"], [8, "website name lookup (DNS) is failing, so sites may not open"],
+  [16, "one of the test servers didn't answer"]];
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function ms(v) { return v == null ? "–" : (v < 10 ? v.toFixed(1) : Math.round(v)) + " ms"; }
+function pct(v, d) { return v == null ? "–" : v.toFixed(d) + "%"; }
+function dur(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + " s";
+  const m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d > 0) return d + " d " + (h % 24) + " h";
+  if (h > 0) return h + " h " + (m % 60) + " min";
+  return m + " min" + (s % 60 && m < 10 ? " " + (s % 60) + " s" : "");
+}
+function ago(ts) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  if (s < 50) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return when(ts);
+}
+const fmtTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+const fmtDayShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+function when(ts) {
+  const d = new Date(ts * 1000), today = new Date();
+  const y = new Date(); y.setDate(today.getDate() - 1);
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  const day = same(d, today) ? "Today" : same(d, y) ? "Yesterday" : fmtDay.format(d);
+  return day + ", " + fmtTime.format(d);
+}
+
+const ICONS = {
+  good: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  warning: '<svg viewBox="0 0 24 24" fill="none" stroke="#0b0b0b" stroke-width="2.6" stroke-linecap="round"><path d="M12 6v8"/><path d="M12 18.5v.01"/></svg>',
+  critical: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  idle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="7"/></svg>',
+};
+
+function renderNow() {
+  const s = live || (doc && doc.latest);
+  const icon = $("vIcon"), why = $("vWhy");
+  why.innerHTML = "";
+  if (!s) {
+    icon.style.background = "var(--ghost)"; icon.style.color = "var(--text-secondary)"; icon.innerHTML = ICONS.idle;
+    $("vTitle").textContent = doc && doc.running ? "Collecting the first results" : "No results yet";
+    $("vWhen").textContent = doc && doc.running ? "The first checks appear here within a minute." : "Start monitoring, or press Check now.";
+    $("facts").innerHTML = "";
+    return;
+  }
+  const kind = s.verdict === "healthy" ? "good" : s.verdict === "degraded" ? "warning" : "critical";
+  icon.style.background = "var(--" + kind + ")"; icon.innerHTML = ICONS[kind];
+  $("vTitle").textContent = { good: "Your internet is working", warning: "Your internet is unstable", critical: "You're offline" }[kind];
+  $("vWhen").textContent = (live ? "Checked " : "Last check ") + ago(s.ts) + (live ? "" : ", by the background monitor");
+  if (kind === "critical") {
+    why.textContent = CAUSE_NOW[s.cause] || "No test server answered.";
+  } else if (kind === "warning") {
+    const items = FLAGS.filter(([b]) => s.flags & b).map(([, t]) => "<li>" + esc(t) + "</li>").join("");
+    why.innerHTML = "It works, but:<ul>" + items + "</ul>";
+  }
+  let router = "–", routerSub = "";
+  if (s.gateway_ok === true) { router = ms(s.gateway_ms); routerSub = "answered"; }
+  else if (s.gateway_ok === false) { router = "No reply"; routerSub = "many routers ignore ping"; }
+  else { routerSub = "not tested"; }
+  let dns = "–", dnsSub = "";
+  if (s.dns === "ok") { dns = ms(s.dns_ms); dnsSub = "working"; }
+  else if (s.dns === "failed") { dns = "Failing"; dnsSub = "names not found"; }
+  else if (s.dns === "no_response") { dns = "No reply"; dnsSub = "DNS server silent"; }
+  else { dnsSub = "not tested"; }
+  const facts = [
+    ["Response time", ms(s.latency), s.tcp_fallback ? "ping blocked, used TCP" : "to test servers"],
+    ["Jitter", ms(s.jitter), "how uneven it is"],
+    ["Packet loss", pct(s.loss, 0), s.sent ? s.received + " of " + s.sent + " replies" : "test messages lost"],
+    ["Router", router, routerSub],
+    ["DNS", dns, dnsSub],
+  ];
+  $("facts").innerHTML = facts.map(([k, v, sub]) =>
+    '<div class="fact"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="s">' + esc(sub) + "</div></div>").join("");
+}
+
+function renderTiles(p) {
+  const up = p.monitored > 0 ? 100 * (1 - p.offline / p.monitored) : null;
+  const unstable = p.monitored > 0 ? 100 * p.degraded / p.monitored : null;
+  const coverage = Math.min(1, p.monitored / p.seconds);
+  const tiles = [
+    ["Online", up == null ? "–" : (up >= 99.995 ? "100" : up.toFixed(up >= 99 ? 2 : 1)) + '<small>%</small>',
+      p.monitored ? "of " + dur(p.monitored) + " monitored" + (coverage < 0.95 ? "" : "") : "no checks yet"],
+    ["Outages", String(p.outages), p.outages ? dur(p.downtime) + " offline in total" : "none recorded"],
+    ["Response time", p.latency == null ? "–" : Math.round(p.latency) + "<small>ms</small>", "average"],
+    ["Packet loss", p.loss == null ? "–" : p.loss.toFixed(p.loss < 1 ? 2 : 1) + "<small>%</small>", "average"],
+    ["Unstable", unstable == null ? "–" : unstable.toFixed(unstable < 1 ? 1 : 0) + '<small>%</small>',
+      p.blips ? p.blips + " brief drop" + (p.blips === 1 ? "" : "s") + " too" : "of the time"],
+  ];
+  $("tiles").innerHTML = tiles.map(([k, v, s]) =>
+    '<div class="card tile"><div class="k">' + esc(k) + '</div><div class="v">' + v + '</div><div class="s">' + esc(s) + "</div></div>").join("");
+}
+
+function niceMax(v) {
+  if (!(v > 0)) return 50;
+  const steps = [10, 20, 25, 50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000];
+  for (const s of steps) if (v * 1.1 <= s) return s;
+  return Math.ceil(v / 1000) * 1000;
+}
+
+function renderChart(p) {
+  const box = $("chart");
+  const W = Math.max(320, box.clientWidth), H = 220, L = 44, R = 8, T = 10, STRIP = 12, GAP = 10, AX = 22;
+  const plotH = H - T - STRIP - GAP - AX;
+  const n = p.series.length, bw = (W - L - R) / n;
+  const lats = p.series.map((b) => b[3]).filter((v) => v != null);
+  const sorted = lats.slice().sort((a, b) => a - b);
+  // Scale to the 98th percentile so one spike doesn't flatten the line.
+  const p98 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.98))] : 0;
+  const ymax = niceMax(p98);
+  const y = (v) => T + plotH - Math.min(v, ymax) / ymax * plotH;
+  const x = (i) => L + (i + 0.5) * bw;
+  let g = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = ymax * k / 4, yy = y(v);
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(' + (k ? "--grid" : "--axis") + ')" stroke-width="1"/>';
+    g += '<text x="' + (L - 8) + '" y="' + (yy + 4) + '" text-anchor="end">' + Math.round(v) + (k === 4 ? " ms" : "") + "</text>";
+  }
+  // Line and area, broken where there is no data.
+  let segs = [], cur = [];
+  p.series.forEach((b, i) => {
+    if (b[3] == null) { if (cur.length) segs.push(cur); cur = []; }
+    else cur.push([x(i), y(b[3])]);
+  });
+  if (cur.length) segs.push(cur);
+  for (const s of segs) {
+    const line = s.map((pt, i) => (i ? "L" : "M") + pt[0].toFixed(1) + " " + pt[1].toFixed(1)).join("");
+    if (s.length === 1) {
+      g += '<circle cx="' + s[0][0] + '" cy="' + s[0][1] + '" r="2.5" fill="var(--series-1)"/>';
+    } else {
+      g += '<path d="' + line + "L" + s[s.length - 1][0].toFixed(1) + " " + y(0) + "L" + s[0][0].toFixed(1) + " " + y(0) + 'Z" fill="var(--series-1-wash)"/>';
+      g += '<path d="' + line + '" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    }
+  }
+  // State strip: worst state in each bucket.
+  const sy = T + plotH + GAP;
+  const gap = bw > 4 ? 1 : 0;
+  p.series.forEach((b, i) => {
+    let c = "--nodata";
+    if (b[0] > 0) c = b[1] > 0 ? "--critical" : b[2] / b[0] > 0.1 ? "--warning" : "--good";
+    g += '<rect x="' + (L + i * bw + gap / 2).toFixed(1) + '" y="' + sy + '" width="' + Math.max(0.5, bw - gap).toFixed(1) + '" height="' + STRIP + '" rx="' + (bw > 6 ? 2 : 0) + '" fill="var(' + c + ')"/>';
+  });
+  // Time axis.
+  const ticks = period === "day" ? 6 : period === "week" ? 7 : 6;
+  for (let k = 0; k <= ticks; k++) {
+    const t = p.series_start + (n * p.bucket) * k / ticks;
+    const d = new Date(t * 1000);
+    const label = period === "day" ? fmtTime.format(d) : fmtDayShort.format(d);
+    const xx = L + (W - L - R) * k / ticks;
+    g += '<text x="' + xx + '" y="' + (H - 4) + '" text-anchor="' + (k === 0 ? "start" : k === ticks ? "end" : "middle") + '">' + esc(label) + "</text>";
+  }
+  g += '<line id="cross" x1="0" x2="0" y1="' + T + '" y2="' + (sy + STRIP) + '" stroke="var(--text-secondary)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>';
+  g += '<circle id="crossDot" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2" opacity="0"/>';
+  g += '<rect id="hit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + (sy + STRIP + 4) + '" fill="transparent"/>';
+  const svg = '<svg viewBox="0 0 ' + W + " " + H + '" height="' + H + '" role="img" aria-label="Response time and connection state over ' + PERIOD_TEXT[period] + '">' + g + "</svg>";
+  const tip = $("tip");
+  box.innerHTML = svg;
+  box.appendChild(tip);
+  const hit = box.querySelector("#hit"), cross = box.querySelector("#cross"), dot = box.querySelector("#crossDot");
+  const hide = () => { tip.style.opacity = 0; cross.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); };
+  hit.addEventListener("mouseleave", hide);
+  hit.addEventListener("mousemove", (e) => {
+    const r = box.getBoundingClientRect();
+    const scale = W / r.width;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) * scale - L) / bw)));
+    const b = p.series[i];
+    const xx = x(i);
+    cross.setAttribute("x1", xx); cross.setAttribute("x2", xx); cross.setAttribute("opacity", 0.6);
+    if (b[3] != null) { dot.setAttribute("cx", xx); dot.setAttribute("cy", y(b[3])); dot.setAttribute("opacity", 1); } else dot.setAttribute("opacity", 0);
+    const t0 = p.series_start + i * p.bucket;
+    let state = "Not monitored";
+    if (b[0] > 0) state = b[1] > 0 ? "Offline for " + dur(b[1]) : b[2] / b[0] > 0.1 ? "Unstable" : "Online";
+    tip.innerHTML = "<b>" + esc(when(t0)) + " – " + esc(fmtTime.format(new Date((t0 + p.bucket) * 1000))) + "</b>" +
+      '<div class="row"><span>State</span><span>' + esc(state) + "</span></div>" +
+      '<div class="row"><span>Response time</span><span>' + esc(ms(b[3])) + "</span></div>" +
+      '<div class="row"><span>Packet loss</span><span>' + esc(pct(b[4], 1)) + "</span></div>";
+    tip.style.opacity = 1;
+    const px = xx / scale, tw = tip.offsetWidth;
+    tip.style.left = Math.min(r.width - tw, Math.max(0, px + 12 + tw > r.width ? px - tw - 12 : px + 12)) + "px";
+    tip.style.top = "8px";
+  });
+}
+
+function renderOutages(p) {
+  const from = doc.now - p.seconds;
+  const list = doc.outages.filter((o) => (o.end == null ? doc.now : o.end) >= from);
+  $("outTitle").textContent = "Outages in " + PERIOD_TEXT[period];
+  if (!list.length) {
+    $("outList").innerHTML = '<div class="empty">No outages in ' + PERIOD_TEXT[period] + ". Short drops of under a minute aren't counted as outages.</div>";
+    return;
+  }
+  const rows = list.map((o) => {
+    const c = CAUSE[o.cause] || CAUSE.unknown;
+    const ongoing = o.end == null;
+    const d = (ongoing ? doc.now : o.end) - o.start;
+    const end = ongoing ? '<span class="tag"><i style="background:var(--critical)"></i>Still offline</span>' : esc(END[o.end_reason] || "ended");
+    return '<tr><td class="when">' + esc(when(o.start)) + '</td><td class="dur">' + esc(dur(d)) + "</td><td>" + esc(c[0]) +
+      '<div class="sub">' + esc(c[1]) + "</div></td><td>" + end + "</td></tr>";
+  }).join("");
+  $("outList").innerHTML = "<table><thead><tr><th>Started</th><th>Lasted</th><th>What happened</th><th>Ended</th></tr></thead><tbody>" + rows + "</tbody></table>";
+}
+
+function render() {
+  if (!doc) return;
+  const p = doc.periods[period];
+  $("runPill").classList.toggle("off", !doc.running);
+  $("runText").textContent = doc.running ? "Monitoring" : "Not monitoring";
+  $("stoppedNotice").classList.toggle("hidden", doc.running);
+  $("chartSub").textContent = "average per " + BUCKET_TEXT[p.bucket] + ", lower is better";
+  $("ver").textContent = "NetPulse " + doc.version;
+  renderNow();
+  renderTiles(p);
+  renderChart(p);
+  renderOutages(p);
+}
+
+window.NP = {
+  render(d) {
+    doc = d;
+    if (live && d.latest && d.latest.ts >= live.ts) live = null;
+    $("refreshBtn").disabled = false;
+    render();
+  },
+  checkResult(s) {
+    live = s;
+    const b = $("checkBtn");
+    b.disabled = false; b.textContent = "Check now";
+    renderNow();
+  },
+  starting() { $("startBtn").disabled = true; $("startBtn").textContent = "Starting…"; },
+};
+
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+  period = t.dataset.p;
+  document.querySelectorAll(".tab").forEach((o) => o.setAttribute("aria-selected", o === t ? "true" : "false"));
+  render();
+}));
+$("checkBtn").addEventListener("click", () => {
+  const b = $("checkBtn");
+  b.disabled = true; b.textContent = "Checking…";
+  send("check");
+});
+$("refreshBtn").addEventListener("click", () => { $("refreshBtn").disabled = true; send("refresh"); });
+$("startBtn").addEventListener("click", () => { NP.starting(); send("start"); });
+$("folderLink").addEventListener("click", () => send("folder"));
+$("folderLink").addEventListener("keydown", (e) => { if (e.key === "Enter") send("folder"); });
+$("widgetLink").addEventListener("click", () => send("widget"));
+$("widgetLink").addEventListener("keydown", (e) => { if (e.key === "Enter") send("widget"); });
+window.addEventListener("resize", () => { if (doc) renderChart(doc.periods[period]); });
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+setInterval(() => send("refresh"), 30000);
+setInterval(renderNow, 20000);
+if (window.__PREVIEW__) NP.render(window.__PREVIEW__);
+send("refresh");
+</script>
+</body>
+</html>

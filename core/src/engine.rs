@@ -6,7 +6,7 @@ use crate::monitor::{Mode, Monitor, Sample, Verdict};
 use crate::platform::{Wake, Waiter};
 use crate::scheduler::{Event, Scheduler};
 use crate::storage::Recorder;
-use crate::util::{fmt_duration, fmt_utc, now_unix};
+use crate::util::{fmt_duration, fmt_local, now_unix};
 use crate::{info, warn};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -22,6 +22,8 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
     let mut monitor = Monitor::new();
     let mut sched = Scheduler::new();
     let mut rec = Recorder::new(db_path);
+    // The latest result for the corner widget (memory only; see live.rs).
+    let live = crate::live::Shared::open(true);
     rec.note(now_unix(), "engine_start", env!("CARGO_PKG_VERSION").to_string());
     rec.flush();
     info!(
@@ -57,6 +59,9 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
             info!("state {} -> {} ({}); next check in {}s", before, sched.state.name(), describe(&sample), d.next_in.as_secs());
         }
         last_verdict = Some(sample.verdict);
+        if let Some(l) = &live {
+            l.publish(&crate::live::Live::from_sample(&sample));
+        }
         rec.sample(sample);
         for e in d.events {
             handle_event(&mut rec, ts, e);
@@ -66,13 +71,13 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
         mode = d.next_mode;
         last = Some((ts, d.next_in));
 
-        match sleep_until_next(waiter, d.next_in) {
+        match sleep_until_next(waiter, &mut rec, d.next_in) {
             Wake::Stop => break,
             Wake::NetworkChange => {
                 info!("network change detected; checking now");
                 monitor.network_changed();
             }
-            Wake::Timeout => {}
+            Wake::Timeout | Wake::Flush => {}
         }
     }
 
@@ -86,14 +91,24 @@ pub fn run(cfg: &Config, db_path: PathBuf, waiter: &Waiter) {
     waiter.finished();
 }
 
-fn sleep_until_next(waiter: &Waiter, wait: Duration) -> Wake {
-    match waiter.wait(wait) {
+fn sleep_until_next(waiter: &Waiter, rec: &mut Recorder, wait: Duration) -> Wake {
+    // A flush request writes buffered checks and goes back to sleep, so the
+    // check schedule is unchanged.
+    let deadline = Instant::now() + wait;
+    let first = loop {
+        match waiter.wait(deadline.saturating_duration_since(Instant::now())) {
+            Wake::Flush => rec.flush(),
+            other => break other,
+        }
+    };
+    match first {
         Wake::NetworkChange => {
             // Debounce: wait for SETTLE seconds of quiet (bounded).
             let start = Instant::now();
             loop {
                 match waiter.wait(SETTLE) {
                     Wake::Stop => return Wake::Stop,
+                    Wake::Flush => rec.flush(),
                     Wake::NetworkChange if start.elapsed() < MAX_SETTLE => continue,
                     _ => return Wake::NetworkChange,
                 }
@@ -106,7 +121,7 @@ fn sleep_until_next(waiter: &Waiter, wait: Duration) -> Wake {
 fn handle_event(rec: &mut Recorder, ts: i64, e: Event) {
     match &e {
         Event::OutageStarted { start_ts, cause } => {
-            warn!("OUTAGE started at {}: {}", fmt_utc(*start_ts), cause.explain());
+            warn!("OUTAGE started at {}: {}", fmt_local(*start_ts), cause.explain());
         }
         Event::OutageEnded { start_ts, end_ts, reason } => {
             info!("outage ended ({}) after {}", reason.as_str(), fmt_duration(end_ts - start_ts));

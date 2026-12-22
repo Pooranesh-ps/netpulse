@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Fills in AppxManifest.template.xml and packs netpulse-core.exe,
-  netpulse-agent.exe and the logos with makeappx.exe (Windows SDK).
+  netpulse-agent.exe, netpulse-widget.exe, netpulse-dashboard.exe and the logos with makeappx.exe (Windows SDK).
 
   The package is NOT signed: the Microsoft Store signs it after certification,
   for free. For a local test install, sign it yourself (see packaging/msix/README.md).
@@ -48,7 +48,7 @@ function Escape-Xml([string]$s) { [Security.SecurityElement]::Escape($s) }
 $stage = Join-Path ([IO.Path]::GetTempPath()) ("netpulse-msix-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
-    foreach ($exe in "netpulse-core.exe", "netpulse-agent.exe") {
+    foreach ($exe in "netpulse-core.exe", "netpulse-agent.exe", "netpulse-widget.exe", "netpulse-dashboard.exe") {
         $src = Join-Path $BinDir $exe
         if (-not (Test-Path $src)) { throw "$src not found. Run: cargo build --release" }
         Copy-Item $src $stage
