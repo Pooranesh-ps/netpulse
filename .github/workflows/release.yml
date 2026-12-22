@@ -60,7 +60,7 @@ jobs:
           .\packaging\msix\build-msix.ps1 -BinDir core\target\release `
             -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER `
             -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME -DisplayName $env:DISPLAY_NAME `
-            -OutFile "dist\store\NetPulse-Lite-$v-x64-for-Microsoft-Store.msix"
+            -OutFile "$PWD\dist\store\NetPulse-Lite-$v-x64-for-Microsoft-Store.msix"
 
       - name: Publish GitHub release
         if: steps.ver.outputs.release == 'true'
