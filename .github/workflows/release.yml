@@ -47,6 +47,21 @@ jobs:
         shell: powershell
         run: .\scripts\package-release.ps1 -Tag "${{ steps.ver.outputs.tag }}"
 
+      - name: Microsoft Store package (to upload in Partner Center)
+        if: steps.ver.outputs.release == 'true'
+        shell: powershell
+        env:
+          IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'PooraneshS.NetpulseMoniter' }}
+          PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=CC643306-6885-4549-A1A8-1B879CEF7EFD' }}
+          PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Pooranesh S' }}
+          DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME || 'NetPulse Lite' }}
+        run: |
+          $v = "${{ steps.ver.outputs.tag }}".TrimStart("v") + ".0"
+          .\packaging\msix\build-msix.ps1 -BinDir core\target\release `
+            -IdentityName $env:IDENTITY_NAME -Publisher $env:PUBLISHER `
+            -PublisherDisplayName $env:PUBLISHER_DISPLAY_NAME -DisplayName $env:DISPLAY_NAME `
+            -OutFile "dist\store\NetPulse-Lite-$v-x64-for-Microsoft-Store.msix"
+
       - name: Publish GitHub release
         if: steps.ver.outputs.release == 'true'
         env:
@@ -54,7 +69,7 @@ jobs:
         shell: powershell
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
-          gh release create $tag (Get-ChildItem dist\release).FullName --target "${{ github.sha }}" --title "NetPulse $tag" --generate-notes
+          gh release create $tag ((Get-ChildItem dist\release).FullName + (Get-ChildItem dist\store).FullName) --target "${{ github.sha }}" --title "NetPulse $tag" --generate-notes
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
 
       - name: Check the published release installs
