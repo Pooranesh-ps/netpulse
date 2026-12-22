@@ -8,6 +8,7 @@ pub mod engine;
 pub mod live;
 pub mod logger;
 pub mod monitor;
+pub mod netspeed;
 pub mod platform;
 pub mod probe;
 pub mod report;

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://speed.cloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NetPulse</title>
 <style>
@@ -87,6 +88,18 @@ button:focus-visible, .tab:focus-visible, a:focus-visible { outline: 2px solid v
 .fact .k { color: var(--text-secondary); font-size: 12px; }
 .fact .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
 .fact .s { color: var(--text-secondary); font-size: 12px; }
+
+.speed { margin-bottom: 4px; }
+.speed-head { display: flex; align-items: center; gap: 12px; }
+.speed-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.speed-head .sub { color: var(--text-secondary); font-size: 12.5px; }
+.speed-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.speed-grid .v { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.speed-grid .v small { font-size: 14px; font-weight: 500; color: var(--text-secondary); margin-left: 3px; }
+.speed-grid .k { color: var(--text-secondary); font-size: 12.5px; }
+.speed-track { height: 4px; border-radius: 2px; background: var(--ghost); margin-top: 14px; overflow: hidden; }
+.speed-track i { display: block; height: 100%; width: 0; background: var(--series-1); transition: width 0.25s linear; }
+.speed-note { color: var(--text-secondary); font-size: 12px; margin-top: 8px; }
 
 .bar { display: flex; align-items: center; gap: 12px; margin: 22px 0 12px; }
 .bar h2 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -186,6 +199,22 @@ footer a { color: var(--text-secondary); cursor: pointer; text-decoration: under
 
   <div class="tiles" id="tiles"></div>
 
+  <section class="card speed" aria-live="polite">
+    <div class="speed-head">
+      <h3>Speed test</h3>
+      <span class="sub" id="stSub">How fast your connection is right now</span>
+      <div class="spacer"></div>
+      <button class="ghost" id="stBtn">Run speed test</button>
+    </div>
+    <div class="speed-grid">
+      <div><div class="k">Download</div><div class="v" id="stDown">&ndash;<small>Mbps</small></div></div>
+      <div><div class="k">Upload</div><div class="v" id="stUp">&ndash;<small>Mbps</small></div></div>
+      <div><div class="k">Latency</div><div class="v" id="stPing">&ndash;<small>ms</small></div></div>
+    </div>
+    <div class="speed-track"><i id="stBar"></i></div>
+    <div class="speed-note" id="stNote">Runs only when you press the button. Uses Cloudflare's speed test servers and about 50 to 300 MB of data, depending on your speed.</div>
+  </section>
+
   <section class="card chart-card">
     <div class="chart-head">
       <h3>Response time</h3>
@@ -206,7 +235,7 @@ footer a { color: var(--text-secondary); cursor: pointer; text-decoration: under
   </section>
 
   <footer>
-    <span>History stays on this PC. Nothing is sent anywhere.</span>
+    <span>History stays on this PC. Nothing is sent anywhere, except the speed test when you start it.</span>
     <a id="folderLink" role="button" tabindex="0">Open data folder</a>
     <a id="widgetLink" role="button" tabindex="0" title="The small status display in the corner of the screen">Show corner widget</a>
     <span class="spacer"></span>
@@ -487,6 +516,110 @@ $("folderLink").addEventListener("click", () => send("folder"));
 $("folderLink").addEventListener("keydown", (e) => { if (e.key === "Enter") send("folder"); });
 $("widgetLink").addEventListener("click", () => send("widget"));
 $("widgetLink").addEventListener("keydown", (e) => { if (e.key === "Enter") send("widget"); });
+
+// ---- Speed test (runs only when the user presses the button) -------------
+const ST_HOST = "https://speed.cloudflare.com";
+const ST_SECS = 8;                    // per direction
+const ST_DOWN_MAX = 250e6, ST_UP_MAX = 60e6;   // bytes, caps data use on fast lines
+let stBusy = false;
+const mbps = (bits) => bits >= 100e6 ? (bits / 1e6).toFixed(0) : (bits / 1e6).toFixed(1);
+function stShow(id, value, unit) { $(id).innerHTML = esc(value) + "<small>" + unit + "</small>"; }
+// Round trip of tiny requests. Uses the browser's own timing of each request
+// (request sent to first byte back), so connection setup and page work are
+// not counted.
+async function stLatency() {
+  performance.clearResourceTimings();
+  const times = [];
+  for (let i = 0; i < 8; i++) {
+    const url = ST_HOST + "/__down?bytes=0&n=" + Date.now() + i;
+    const t0 = performance.now();
+    const r = await fetch(url, { cache: "no-store" });
+    await r.arrayBuffer();
+    const wall = performance.now() - t0;
+    const e = performance.getEntriesByName(url).pop();
+    const precise = e && e.requestStart > 0 && e.responseStart > e.requestStart ? e.responseStart - e.requestStart : 0;
+    if (i > 0) times.push(precise || wall);   // the first one also opens the connection
+  }
+  performance.clearResourceTimings();
+  times.sort((a, b) => a - b);
+  return times[Math.floor(times.length / 2)];
+}
+async function stDownload(progress) {
+  const t0 = performance.now(), end = t0 + ST_SECS * 1000;
+  let bytes = 0;
+  const rate = () => bytes * 8 / ((performance.now() - t0) / 1000);
+  const worker = async () => {
+    while (performance.now() < end && bytes < ST_DOWN_MAX) {
+      const r = await fetch(ST_HOST + "/__down?bytes=25000000", { cache: "no-store" });
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        bytes += value.length;
+        progress(rate(), (performance.now() - t0) / (ST_SECS * 1000));
+        if (performance.now() >= end || bytes >= ST_DOWN_MAX) { rd.cancel(); break; }
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return rate();
+}
+async function stUpload(progress) {
+  const chunk = new Uint8Array(2 * 1024 * 1024);
+  for (let i = 0; i < chunk.length; i += 65536) crypto.getRandomValues(chunk.subarray(i, i + 65536));
+  const t0 = performance.now(), end = t0 + ST_SECS * 1000;
+  let bytes = 0;
+  const rate = () => bytes * 8 / ((performance.now() - t0) / 1000);
+  const worker = async () => {
+    while (performance.now() < end && bytes < ST_UP_MAX) {
+      await fetch(ST_HOST + "/__up", { method: "POST", body: chunk, cache: "no-store" });
+      bytes += chunk.length;
+      progress(rate(), (performance.now() - t0) / (ST_SECS * 1000));
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return rate();
+}
+async function runSpeedTest() {
+  if (stBusy) return;
+  stBusy = true;
+  const b = $("stBtn"), bar = $("stBar");
+  b.disabled = true; b.textContent = "Testing…";
+  ["stDown", "stUp"].forEach((id) => stShow(id, "–", "Mbps")); stShow("stPing", "–", "ms");
+  const step = (label, from, to) => (bits, frac) => {
+    $("stSub").textContent = label;
+    bar.style.width = (100 * (from + (to - from) * Math.min(frac, 1))) + "%";
+  };
+  try {
+    $("stSub").textContent = "Measuring latency…";
+    const ping = await stLatency();
+    stShow("stPing", ping.toFixed(0), "ms");
+    const down = await stDownload((bits, f) => { step("Testing download…", 0.05, 0.55)(bits, f); stShow("stDown", mbps(bits), "Mbps"); });
+    stShow("stDown", mbps(down), "Mbps");
+    const up = await stUpload((bits, f) => { step("Testing upload…", 0.55, 1)(bits, f); stShow("stUp", mbps(bits), "Mbps"); });
+    stShow("stUp", mbps(up), "Mbps");
+    bar.style.width = "100%";
+    const at = fmtTime.format(new Date());
+    $("stSub").textContent = "Tested at " + at;
+    try { localStorage.setItem("speedtest", JSON.stringify({ down, up, ping, ts: Date.now() })); } catch (e) {}
+  } catch (e) {
+    $("stSub").textContent = "The speed test could not finish. Check that you are online and try again.";
+    bar.style.width = "0";
+  } finally {
+    stBusy = false;
+    b.disabled = false; b.textContent = "Run again";
+  }
+}
+$("stBtn").addEventListener("click", runSpeedTest);
+if (window.__SPEEDTEST__) setTimeout(runSpeedTest, 500);
+try {
+  const last = JSON.parse(localStorage.getItem("speedtest") || "null");
+  if (last) {
+    stShow("stDown", mbps(last.down), "Mbps"); stShow("stUp", mbps(last.up), "Mbps"); stShow("stPing", last.ping.toFixed(0), "ms");
+    $("stSub").textContent = "Last test: " + when(Math.round(last.ts / 1000));
+    $("stBtn").textContent = "Run again";
+  }
+} catch (e) {}
 window.addEventListener("resize", () => { if (doc) renderChart(doc.periods[period]); });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 setInterval(() => send("refresh"), 30000);

@@ -66,6 +66,13 @@ mod win {
         let ipc_proxy = proxy.clone();
         let webview = WebViewBuilder::new_with_web_context(&mut ctx)
             .with_html(HTML)
+            // `--speedtest` starts a speed test as soon as the window opens
+            // (used by the automated Windows test).
+            .with_initialization_script(if std::env::args().any(|a| a == "--speedtest") {
+                "window.__SPEEDTEST__ = true;"
+            } else {
+                ""
+            })
             .with_devtools(false)
             .with_background_color(background())
             .with_navigation_handler(|url| url.starts_with("about:") || url.starts_with("data:"))

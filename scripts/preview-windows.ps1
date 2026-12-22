@@ -59,9 +59,16 @@ Start-Process (Join-Path $BinDir "netpulse-widget.exe") -ArgumentList "--show"
 Start-Sleep -Seconds 2
 if (-not (Get-Process netpulse-widget -ErrorAction SilentlyContinue)) { throw "--show did not bring the widget back" }
 
+# The speed test runs in the dashboard page and calls Cloudflare's speed test
+# servers from a page with no web origin, so they must allow any origin.
+$r = Invoke-WebRequest -UseBasicParsing -Uri "https://speed.cloudflare.com/__down?bytes=0" -Headers @{ Origin = "null" }
+if ($r.Headers["Access-Control-Allow-Origin"] -ne "*") { throw "speed test server does not allow cross-origin requests: '$($r.Headers["Access-Control-Allow-Origin"])'" }
+"Speed test server allows cross-origin requests"
+
 # Dashboard: needs the WebView2 runtime (part of Windows 11 and the runner).
-Start-Process (Join-Path $BinDir "netpulse-dashboard.exe")
-Start-Sleep -Seconds 12
+# --speedtest runs a speed test right away, so the screenshot shows real results.
+Start-Process (Join-Path $BinDir "netpulse-dashboard.exe") -ArgumentList "--speedtest"
+Start-Sleep -Seconds 45
 if (-not (Get-Process netpulse-dashboard -ErrorAction SilentlyContinue)) { throw "the dashboard did not stay open" }
 $dashMem = Memory "netpulse-dashboard"
 Save-Screen "dashboard.png" $screen.Bounds

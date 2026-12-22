@@ -10,13 +10,17 @@ and when.
 * **NetPulse Core** (`core/`, Rust): the background monitor. A single small
   exe that uses very little CPU and memory.
 * **Corner widget**: a tiny always-on-top pill in the bottom-left corner of
-  the screen showing the connection status, current ping and today's uptime
-  (`● 24 ms · 99.9% today`). Plain Win32 drawing, a few MB of memory, no
-  taskbar button, and it hides itself while a full-screen game or video is
-  in front. Drag it anywhere; right-click to hide it.
+  the screen showing the connection status, current ping, live download and
+  upload speed, and today's uptime
+  (`● 24 ms  ↓ 48 Mbps  ↑ 4.2 Mbps · 99.9% today`). The speed is the traffic
+  your PC is already moving, read from Windows' adapter counters; it sends no
+  test data. Plain Win32 drawing, a few MB of memory, no taskbar button, and
+  it hides itself while a full-screen game or video is in front. Drag it
+  anywhere; right-click to hide it or turn the speed off.
 * **Dashboard**: opens when you click the widget or start NetPulse from the
-  Start menu. History chart, outage list and "check now". It runs only while
-  it is open.
+  Start menu. History chart, outage list, "check now", and a speed test
+  (download, upload, latency) that runs only when you press the button. It
+  runs only while it is open.
 
 ## Features
 

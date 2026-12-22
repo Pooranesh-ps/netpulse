@@ -1,8 +1,11 @@
 //! NetPulse Widget: a small status pill in the bottom-left corner of the
 //! screen, just above the taskbar.
 //!
-//!   ● 24 ms · 99.9% today
+//!   ● 24 ms   ↓ 48 Mbps   ↑ 4.2 Mbps  ·  99.9% today
 //!
+//! * Live download and upload speed: the traffic this PC is already moving,
+//!   read from Windows' adapter counters once a second (see `netspeed.rs`).
+//!   No test data is sent. Right-click > "Show speed" turns it off.
 //! * Plain Win32 and GDI drawing: no browser engine, no UI framework, one
 //!   thread. It wakes every 2 s to read the latest check from shared memory
 //!   (see `live.rs`) and repaints only when the text changes.
@@ -30,10 +33,10 @@ fn main() {
 #[cfg(windows)]
 mod win {
     use netpulse_core::live::{Live, Shared, State};
-    use netpulse_core::{apps, config, platform, report, util};
+    use netpulse_core::{apps, config, netspeed, platform, report, util};
     use std::cell::RefCell;
     use std::path::PathBuf;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::*;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -48,7 +51,7 @@ mod win {
 
     const TIMER_TICK: usize = 1;
     const TIMER_UPTIME: usize = 2;
-    const TICK_MS: u32 = 2_000;
+    const TICK_MS: u32 = 1_000;
     /// How often today's uptime is re-read from the database.
     const UPTIME_EVERY: i64 = 300;
     /// A live result older than this (PC was asleep, Core stuck) is not shown.
@@ -57,6 +60,7 @@ mod win {
     const MENU_OPEN: usize = 1;
     const MENU_CORNER: usize = 2;
     const MENU_HIDE: usize = 3;
+    const MENU_SPEED: usize = 4;
 
     /// Sizes in pixels at 100% scaling (96 DPI).
     const HEIGHT: i32 = 26;
@@ -65,6 +69,8 @@ mod win {
     const GAP: i32 = 7;
     const MARGIN: i32 = 8;
     const FONT_PT: i32 = 9;
+    /// Space before each speed figure.
+    const SPEED_GAP: i32 = 12;
 
     #[derive(Clone, PartialEq)]
     struct View {
@@ -86,6 +92,11 @@ mod win {
         uptime_at: i64,
         drag: Option<Drag>,
         hidden_for_fullscreen: bool,
+        show_speed: bool,
+        /// Last adapter counter reading and when it was taken.
+        counters: Option<((u64, u64), Instant)>,
+        /// Download and upload text, e.g. ("48 Mbps", "4.2 Mbps").
+        speed: Option<(String, String)>,
     }
 
     #[derive(Clone, Copy)]
@@ -159,6 +170,9 @@ mod win {
                     uptime_at: 0,
                     drag: None,
                     hidden_for_fullscreen: false,
+                    show_speed: !no_speed_file(&data_dir).exists(),
+                    counters: None,
+                    speed: None,
                 })
             });
 
@@ -282,8 +296,53 @@ mod win {
         .unwrap_or(false);
         if changed {
             resize(hwnd);
+        } else if sample_speed() {
+            unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
         }
         fullscreen_check(hwnd);
+    }
+
+    /// Read the adapter counters and update the speed text. Returns whether
+    /// the text changed.
+    fn sample_speed() -> bool {
+        if !with(|s| s.show_speed && !s.hidden_for_fullscreen).unwrap_or(false) {
+            return false;
+        }
+        let Some(now_tot) = netspeed::totals() else { return false };
+        let now = Instant::now();
+        with(|s| {
+            let text = s.counters.map(|(before, at)| {
+                let (down, up) = netspeed::rate(before, now_tot, now.duration_since(at).as_secs_f64());
+                (netspeed::fmt_rate(down), netspeed::fmt_rate(up))
+            });
+            s.counters = Some((now_tot, now));
+            if text.is_some() && text != s.speed {
+                s.speed = text;
+                true
+            } else {
+                false
+            }
+        })
+        .unwrap_or(false)
+    }
+
+    fn no_speed_file(dir: &std::path::Path) -> PathBuf {
+        dir.join("widget-no-speed")
+    }
+
+    /// Width of one speed slot ("↓ " plus the widest possible figure).
+    fn speed_slot(hdc: HDC, s: &S) -> i32 {
+        netspeed::WIDEST.iter().map(|t| text_width(hdc, s.font, &format!("\u{2193} {t}"))).max().unwrap_or(0)
+    }
+
+    fn text_width(hdc: HDC, font: HFONT, text: &str) -> i32 {
+        unsafe {
+            let t: Vec<u16> = text.encode_utf16().collect();
+            let mut sz: SIZE = std::mem::zeroed();
+            SelectObject(hdc, font as HGDIOBJ);
+            GetTextExtentPoint32W(hdc, t.as_ptr(), t.len() as i32, &mut sz);
+            sz.cx
+        }
     }
 
     /// Ask the Core to save its buffered checks, then read today's uptime a
@@ -352,6 +411,9 @@ mod win {
             };
             let d = s.dpi;
             let mut width = px(PAD, d) + px(DOT, d) + px(GAP, d) + ext(s.font_bold, &s.view.main);
+            if s.show_speed {
+                width += 2 * (px(SPEED_GAP, d) + speed_slot(hdc, s));
+            }
             if !s.view.extra.is_empty() {
                 width += ext(s.font, &format!("  \u{00b7}  {}", s.view.extra));
             }
@@ -477,7 +539,7 @@ mod win {
                 // Text.
                 SetBkMode(mem, TRANSPARENT as _);
                 let mut x = x0 + dot + px(GAP, d);
-                let mut draw = |font: HFONT, color: (u8, u8, u8), text: &str| {
+                let draw = |x: i32, font: HFONT, color: (u8, u8, u8), text: &str| -> i32 {
                     let t: Vec<u16> = text.encode_utf16().collect();
                     SelectObject(mem, font as HGDIOBJ);
                     SetTextColor(mem, rgb(color));
@@ -485,11 +547,21 @@ mod win {
                     DrawTextW(mem, t.as_ptr(), t.len() as i32, &mut r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
                     let mut sz: SIZE = std::mem::zeroed();
                     GetTextExtentPoint32W(mem, t.as_ptr(), t.len() as i32, &mut sz);
-                    x += sz.cx;
+                    x + sz.cx
                 };
-                draw(s.font_bold, fg, &s.view.main);
+                x = draw(x, s.font_bold, fg, &s.view.main);
+                if s.show_speed {
+                    // Fixed slots, so the bar does not jump as numbers change.
+                    let slot = speed_slot(mem, s);
+                    let (down, up) = s.speed.clone().unwrap_or_else(|| ("\u{2026}".into(), "\u{2026}".into()));
+                    for text in [format!("\u{2193} {down}"), format!("\u{2191} {up}")] {
+                        x += px(SPEED_GAP, d);
+                        draw(x, s.font, fg, &text);
+                        x += slot;
+                    }
+                }
                 if !s.view.extra.is_empty() {
-                    draw(s.font, sub, &format!("  \u{00b7}  {}", s.view.extra));
+                    draw(x, s.font, sub, &format!("  \u{00b7}  {}", s.view.extra));
                 }
             });
             BitBlt(hdc, 0, 0, w_, h_, mem, 0, 0, SRCCOPY);
@@ -507,14 +579,19 @@ mod win {
     fn menu(hwnd: HWND) {
         unsafe {
             let m = CreatePopupMenu();
-            let items: [(usize, &str); 3] =
-                [(MENU_OPEN, "Open dashboard"), (MENU_CORNER, "Move back to the corner"), (MENU_HIDE, "Hide widget")];
-            for (i, (id, text)) in items.iter().enumerate() {
-                if i == 2 {
+            let speed_on = with(|s| s.show_speed).unwrap_or(true);
+            let items: [(usize, &str, bool); 4] = [
+                (MENU_OPEN, "Open dashboard", false),
+                (MENU_SPEED, "Show speed", speed_on),
+                (MENU_CORNER, "Move back to the corner", false),
+                (MENU_HIDE, "Hide widget", false),
+            ];
+            for (i, (id, text, checked)) in items.iter().enumerate() {
+                if i == 3 {
                     AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
                 }
                 let t = w(text);
-                AppendMenuW(m, MF_STRING, *id, t.as_ptr());
+                AppendMenuW(m, MF_STRING | if *checked { MF_CHECKED } else { 0 }, *id, t.as_ptr());
             }
             SetMenuDefaultItem(m, MENU_OPEN as u32, 0);
             let mut p: POINT = std::mem::zeroed();
@@ -530,6 +607,19 @@ mod win {
                     place(hwnd, None);
                 }
                 MENU_HIDE => hide(hwnd),
+                MENU_SPEED => {
+                    if let Some((dir, on)) = with(|s| {
+                        s.show_speed = !s.show_speed;
+                        s.counters = None;
+                        s.speed = None;
+                        (s.data_dir.clone(), s.show_speed)
+                    }) {
+                        let f = no_speed_file(&dir);
+                        let _ = if on { std::fs::remove_file(f) } else { std::fs::write(f, b"") };
+                    }
+                    sample_speed();
+                    resize(hwnd);
+                }
                 _ => {}
             }
         }
