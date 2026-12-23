@@ -1,0 +1,24 @@
+name: Measure memory
+
+# Installs a published release on a fresh Windows PC and measures the memory
+# of every NetPulse process. Run it by hand: Actions > Measure memory.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to measure (e.g. v0.3.0, or latest)
+        default: latest
+  push:
+    branches: [feature/measure-memory]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measure
+        shell: powershell
+        run: .\scripts\measure-memory.ps1 -Version "${{ inputs.version || 'v0.3.0' }}"
