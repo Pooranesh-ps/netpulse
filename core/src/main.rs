@@ -220,7 +220,7 @@ fn status(data_dir: &std::path::Path) -> ExitCode {
     }
     println!("Last 24 hours: {} checks", s.checks_24h);
     if let Some(p) = s.online_pct_24h {
-        println!("  online:         {p:.2}% of checks");
+        println!("  online:         {p:.2}% of the time");
     }
     if let Some(l) = s.avg_latency_24h {
         println!("  response time:  {l:.1} ms average");

@@ -219,7 +219,6 @@ pub fn build(conn: &Connection, now: i64, running: bool, version: &str) -> rusql
     Ok(j)
 }
 
-/// One live check, for the dashboard's "Check now" button.
 /// Share of monitored time from `since` to `now` during which the connection
 /// was online, in percent; `None` before the first check in that span. Uses
 /// the same time weighting as [`build`]. The widget calls this with local
@@ -249,6 +248,7 @@ pub fn uptime_since(conn: &Connection, since: i64, now: i64) -> rusqlite::Result
     Ok((monitored > 0).then(|| 100.0 * (monitored - offline) as f64 / monitored as f64))
 }
 
+/// One live check, for the dashboard's "Check now" button.
 pub fn sample_json(smp: &Sample) -> String {
     let sig = &smp.signals;
     let (cause, flags) = match smp.verdict {

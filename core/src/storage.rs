@@ -328,12 +328,14 @@ pub fn summary(conn: &Connection, now: i64) -> rusqlite::Result<Summary> {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let (checks, online, lat, loss) = conn.query_row(
-        "SELECT COUNT(*), AVG(verdict != 'offline') * 100.0, AVG(latency_ms), AVG(loss_pct)
-         FROM samples WHERE ts >= ?1",
+    let (checks, lat, loss) = conn.query_row(
+        "SELECT COUNT(*), AVG(latency_ms), AVG(loss_pct) FROM samples WHERE ts >= ?1",
         [now - 86_400],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
+    // Weighted by time, like the dashboard: checks are more frequent while the
+    // connection is in trouble, so a share of checks would overstate downtime.
+    let online = crate::report::uptime_since(conn, now - 86_400, now)?;
     let mut st = conn.prepare(
         "SELECT start_ts, end_ts, cause, end_reason FROM outages ORDER BY start_ts DESC LIMIT 10",
     )?;
@@ -454,5 +456,21 @@ mod tests {
         let s = summary(r.store.as_ref().unwrap().conn(), 2000).unwrap();
         assert_eq!(s.checks_24h, 4);
         assert_eq!(s.online_pct_24h, Some(75.0));
+    }
+
+    #[test]
+    fn summary_weights_online_percentage_by_time() {
+        let mut r = Recorder::new(tmp("summary-weighted"));
+        // 9 healthy minutes (a check every 30 s), then 1 offline minute (every 5 s).
+        for i in 0..18 {
+            r.sample(sample(1000 + i * 30, Verdict::Healthy));
+        }
+        for i in 0..12 {
+            r.sample(sample(1540 + i * 5, Verdict::Offline(OfflineCause::Internet)));
+        }
+        r.flush();
+        let s = summary(r.store.as_ref().unwrap().conn(), 1600).unwrap();
+        assert_eq!(s.checks_24h, 30);
+        assert_eq!(s.online_pct_24h, Some(90.0), "18 of 30 checks were online, but 9 of 10 minutes");
     }
 }
