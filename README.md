@@ -138,9 +138,13 @@ uninstaller with `-RemoveData`).
 Everything stays on your PC in `%LOCALAPPDATA%\NetPulse\`:
 `netpulse.db` (history), `netpulse-core.log`, and an optional
 `netpulse.conf` (copy [netpulse.conf.example](netpulse.conf.example) there to
-change the check intervals or test servers). Nothing is sent anywhere. The
-only network traffic is small connectivity tests: pings, TCP handshakes, and
-one DNS lookup per check.
+change the check intervals or test servers). Your history is
+never sent anywhere. In the background, the only network traffic is small
+connectivity tests: pings, TCP handshakes, and one DNS lookup per check.
+
+The dashboard's speed test is the one exception: when you press its button, it
+downloads and uploads test data to and from `speed.cloudflare.com`, so
+Cloudflare sees your IP address, as any website would. It never runs by itself.
 
 ## Build from source
 
