@@ -1,7 +1,7 @@
 //! NetPulse Core — lightweight background internet connection monitor.
 
 use netpulse_core::config::{self, Config};
-use netpulse_core::{dns, engine, logger, platform, report, storage, util};
+use netpulse_core::{dns, engine, export, logger, platform, report, storage, util};
 use netpulse_core::{error, info, warn};
 use netpulse_core::monitor::{degraded, Mode, Monitor, Verdict};
 use std::path::PathBuf;
@@ -10,12 +10,13 @@ use std::process::ExitCode;
 const USAGE: &str = "NetPulse Core — lightweight internet connection monitor
 
 USAGE:
-    netpulse-core [COMMAND] [--data-dir <DIR>] [--quiet]
+    netpulse-core [COMMAND] [--data-dir <DIR>] [--quiet] [--output <FILE>]
 
 COMMANDS:
     run       Monitor in the foreground until stopped (default)
     once      Run one check now and explain the result, then exit
     status    Summarise the stored history (last 24 hours, recent outages)
+    export    Write all recorded outages as CSV (to --output <FILE>, or the screen)
     stop      Ask the running NetPulse Core to shut down cleanly
     help      Show this message
 
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
     let mut cmd = "run".to_string();
     let mut data_dir = config::default_data_dir();
     let mut quiet = false;
+    let mut output: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -34,6 +36,10 @@ fn main() -> ExitCode {
                 None => return fail("--data-dir needs a folder"),
             },
             "--quiet" => quiet = true,
+            "--output" => match args.next() {
+                Some(f) => output = Some(PathBuf::from(f)),
+                None => return fail("--output needs a file name"),
+            },
             "-h" | "--help" | "help" => {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
@@ -42,9 +48,12 @@ fn main() -> ExitCode {
                 println!("netpulse-core {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
-            "run" | "once" | "status" | "stop" | "report" => cmd = a,
+            "run" | "once" | "status" | "export" | "stop" | "report" => cmd = a,
             other => return fail(&format!("unknown argument '{other}'\n\n{USAGE}")),
         }
+    }
+    if output.is_some() && cmd != "export" {
+        return fail("--output only works with the export command");
     }
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         return fail(&format!("cannot create data folder {}: {e}", data_dir.display()));
@@ -66,6 +75,7 @@ fn main() -> ExitCode {
             once(&cfg)
         }
         "status" => status(&data_dir),
+        "export" => export_outages(&data_dir, output.as_deref()),
         // Undocumented: the dashboard's data as JSON, for troubleshooting.
         "report" => {
             let running = platform::is_running(&data_dir);
@@ -243,6 +253,29 @@ fn status(data_dir: &std::path::Path) -> ExitCode {
                 None => println!("  {}  ONGOING           cause: {cause}", util::fmt_local(*start)),
             }
         }
+    }
+    ExitCode::SUCCESS
+}
+
+fn export_outages(data_dir: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+    let path = data_dir.join("netpulse.db");
+    if !path.exists() {
+        return fail("no history yet. Start monitoring with: netpulse-core run");
+    }
+    let csv = match rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|c| export::outages_csv(&c))
+    {
+        Ok(c) => c,
+        Err(e) => return fail(&format!("cannot read history: {e}")),
+    };
+    match output {
+        Some(file) => {
+            if let Err(e) = std::fs::write(file, &csv) {
+                return fail(&format!("cannot write {}: {e}", file.display()));
+            }
+            println!("Saved {} outage(s) to {}", csv.lines().count() - 1, file.display());
+        }
+        None => print!("{csv}"),
     }
     ExitCode::SUCCESS
 }

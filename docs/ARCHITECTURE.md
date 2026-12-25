@@ -30,7 +30,8 @@ NetPulse is two programs that share nothing but a database file and a local pipe
 
 | Module | Job |
 |---|---|
-| `main.rs` | CLI: `run`, `once`, `status`, `stop`. |
+| `main.rs` | CLI: `run`, `once`, `status`, `export`, `stop`. |
+| `export.rs` | Outage history as CSV. |
 | `engine.rs` | The loop: check → classify → schedule → record → wait. |
 | `monitor.rs` | Runs the probes for one check and turns signals into a verdict. |
 | `scheduler.rs` | Pure state machine for adaptive intervals and outage detection. |

@@ -122,6 +122,7 @@ or `netpulse-core once`):
 ```powershell
 & "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" status   # outages and quality, last 24 hours
 & "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" once     # check the connection right now, explained
+& "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" export --output outages.csv   # every outage as CSV, e.g. for your provider
 & "$env:LOCALAPPDATA\Programs\NetPulse\netpulse-core.exe" stop     # stop it until you next sign in
 ```
 
